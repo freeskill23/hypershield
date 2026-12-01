@@ -9,6 +9,7 @@ const FALLBACK_CHANNEL_KEY = 'channel-key-6a54b6b2-756b-4cf6-a5af-8fc0e33baa19';
 
 const STORE_ID = (import.meta.env.VITE_PORTONE_STORE_ID as string | undefined) || FALLBACK_STORE_ID;
 const CHANNEL_KEY = (import.meta.env.VITE_PORTONE_CHANNEL_KEY as string | undefined) || FALLBACK_CHANNEL_KEY;
+const WEBHOOK_URL = `${(import.meta.env.VITE_SUPABASE_URL as string | undefined) || 'https://cnrpkymyermkibkbityz.supabase.co'}/functions/v1/portone-webhook`;
 
 export function isPaymentConfigured(): boolean {
   return !!STORE_ID && !!CHANNEL_KEY;
@@ -36,6 +37,7 @@ export async function requestProductPayment(input: ProductPaymentInput): Promise
     totalAmount: input.totalAmount,
     currency: PortOne.PaymentCurrency.KRW,
     payMethod: PortOne.PaymentPayMethod.CARD,
+    noticeUrls: [WEBHOOK_URL],
     customer: {
       fullName: input.customer.fullName,
       phoneNumber: input.customer.phoneNumber,

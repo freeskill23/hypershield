@@ -5,6 +5,7 @@ import {
   useProducts, useCategories, useOrders, useUserOrderItems, useProfiles, usePosts,
   useSubscriptionPlans, useCart, useAddresses, useSettings, useInquiries, useReviews,
   useTrialApplications, getMyPendingCardOrders, confirmOrderPayment,
+  getMyPendingCardPayments, confirmManualSubscriptionPayment,
 } from './lib/data';
 import { Profile, Post, Setting, Product, SelectedOption, Inquiry, TrialApplication } from './lib/types';
 import Gatekeeper from './components/Gatekeeper';
@@ -95,6 +96,25 @@ function Shell() {
         if (cancelled) return;
         const result = await confirmOrderPayment(order.id, order.portone_payment_id);
         if (result.ok) ordersHook.refresh();
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!profile) return;
+    let cancelled = false;
+    (async () => {
+      const pending = await getMyPendingCardPayments();
+      for (const payment of pending) {
+        if (cancelled) return;
+        const result = await confirmManualSubscriptionPayment({
+          paymentId: payment.portone_payment_id,
+          planId: payment.plan_id,
+          period: payment.billing_period === 'annual' ? 'annual' : 'monthly',
+          amount: payment.amount,
+        });
+        if (result.ok) refreshAuth();
       }
     })();
     return () => { cancelled = true; };

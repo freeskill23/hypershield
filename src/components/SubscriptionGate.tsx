@@ -96,10 +96,10 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
             return;
           }
           if (attempt < 7) continue;
-          setError('카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
+          setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
         } catch (e: any) {
           if (attempt < 7) continue;
-          setError('카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
+          setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
         }
       }
       setBusy(null);
