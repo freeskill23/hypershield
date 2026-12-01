@@ -96,6 +96,7 @@ Deno.serve(async (req: Request) => {
     }
 
     let portoneVerified = false;
+    let portoneAuthFailed = false;
     let verifiedAmount: number | null = null;
 
     if (portoneApiSecret) {
@@ -106,6 +107,10 @@ Deno.serve(async (req: Request) => {
             `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
             { headers: { Authorization: `PortOne ${portoneApiSecret}` } },
           );
+          if (paymentResponse.status === 401 || paymentResponse.status === 403) {
+            portoneAuthFailed = true;
+            break;
+          }
           const payment = await paymentResponse.json().catch(() => null);
           const paidAmount = payment?.amount?.total;
           if (paymentResponse.ok && payment?.status === "PAID") {
@@ -122,7 +127,32 @@ Deno.serve(async (req: Request) => {
       return json({ error: "결제 금액이 일치하지 않습니다. 관리자에게 문의해 주세요." }, 400);
     }
 
+    // KCP 승인 직후에는 PortOne API 조회에서 일시적으로 PAID가 보이지 않을 수 있어
+    // 1회 재시도를 둔다 (APPROVED 등 중간 상태 → PAID 전환 대기).
+    if (!portoneVerified && !portoneAuthFailed) {
+      await new Promise((r) => setTimeout(r, 5000));
+      try {
+        const retryRes = await fetch(
+          `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
+          { headers: { Authorization: `PortOne ${portoneApiSecret}` } },
+        );
+        if (retryRes.ok) {
+          const payment = await retryRes.json().catch(() => null);
+          const paidAmount = payment?.amount?.total;
+          if (payment?.status === "PAID") {
+            portoneVerified = true;
+            verifiedAmount = typeof paidAmount === "number" ? paidAmount : null;
+          }
+        }
+      } catch {
+        // 재검증 실패는 아래 분기에서 처리
+      }
+    }
+
     if (!portoneVerified) {
+      if (portoneAuthFailed) {
+        return json({ error: "PortOne 결제 검증 인증이 올바르지 않습니다. 관리자에게 PortOne V2 API Secret 재설정을 요청해 주세요." }, 500);
+      }
       if (existingPayment?.payment_method === "bank_transfer") {
         return json({ error: "무통장 입금은 관리자가 입금 확인 후 활성화됩니다." }, 400);
       }

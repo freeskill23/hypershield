@@ -129,6 +129,7 @@ Deno.serve(async (req: Request) => {
 
     // Determine payment status from multiple sources, most authoritative first.
     let paymentStatus: string | null = null;
+    let portoneHttpStatus: number | null = null;
 
     // 1. Try PortOne API verification
     if (PORTONE_API_SECRET) {
@@ -141,6 +142,7 @@ Deno.serve(async (req: Request) => {
           const payment = await verifyRes.json();
           paymentStatus = payment?.status ?? null;
         }
+        portoneHttpStatus = verifyRes.status;
       } catch {
         // Network error — fall through to webhook payload
       }
@@ -191,7 +193,7 @@ Deno.serve(async (req: Request) => {
       await activateSubscription(paymentId);
     }
 
-    return new Response(JSON.stringify({ received: true, paymentId, isPaid }), {
+    return new Response(JSON.stringify({ received: true, paymentId, isPaid, portoneHttpStatus }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
