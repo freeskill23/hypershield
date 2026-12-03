@@ -201,7 +201,7 @@ export default function B2BGatekeeper() {
                         placeholder="••••••••" autoComplete="current-password" className="input-field pl-10" />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center text-xs">
                     <label className="flex cursor-pointer items-center gap-2 text-slate-500">
                       <input
                         type="checkbox"
@@ -211,7 +211,6 @@ export default function B2BGatekeeper() {
                       />
                       아이디 저장
                     </label>
-                    <span className="text-slate-400">비밀번호는 브라우저에 안전하게 저장할 수 있습니다.</span>
                   </div>
                   <button type="submit" disabled={busy} className="btn-primary w-full">
                     {busy ? '로그인 중...' : <>입장하기 <ArrowRight className="h-4 w-4" /></>}
