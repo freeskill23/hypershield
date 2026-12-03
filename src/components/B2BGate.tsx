@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Building2, FileText, Upload, Loader2, CheckCircle2, Clock, XCircle, ArrowRight, ArrowLeft, AlertCircle,
 } from 'lucide-react';
@@ -21,6 +21,12 @@ const statusLabels: Record<B2BApplicationStatus, { label: string; cls: string }>
 
 export default function B2BGate({ profile, application, onRefresh, onBack }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    onRefresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile.id]);
+
   const [companyName, setCompanyName] = useState(profile.b2b_company_name ?? '');
   const [businessNumber, setBusinessNumber] = useState('');
   const [representativeName, setRepresentativeName] = useState('');
@@ -30,8 +36,16 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  const currentStatus: B2BApplicationStatus | null = application?.status ?? null;
-  const canReapply = currentStatus === null || currentStatus === 'rejected';
+  const currentStatus: B2BApplicationStatus | null =
+    application?.status ??
+    (profile.b2b_status === 'requested'
+      ? 'pending'
+      : profile.b2b_status === 'approved'
+        ? 'approved'
+        : profile.b2b_status === 'rejected'
+          ? 'rejected'
+          : null);
+  const canReapply = currentStatus === null || (currentStatus === 'rejected' && application !== null);
 
   async function uploadLicense(): Promise<string | null> {
     if (!licenseFile || !supabase || !isSupabaseConfigured) return null;
@@ -88,7 +102,7 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
             <br />
             승인이 완료되면 사업자몰에 입장할 수 있습니다.
           </p>
-          {application && (
+          {application ? (
             <div className="mt-5 rounded-lg border border-navy-700 bg-navy-900/50 p-4 text-left text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">상호명</span>
@@ -104,6 +118,19 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
                 <span className="text-slate-500">상태</span>
                 <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusLabels[application.status].cls}`}>
                   {statusLabels[application.status].label}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 rounded-lg border border-navy-700 bg-navy-900/50 p-4 text-left text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">상호명</span>
+                <span className="font-medium text-slate-800">{profile.b2b_company_name ?? '—'}</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-slate-500">상태</span>
+                <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusLabels.pending.cls}`}>
+                  승인 대기
                 </span>
               </div>
             </div>
@@ -157,7 +184,7 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
         </div>
       </div>
 
-      {currentStatus === 'rejected' && (
+      {currentStatus === 'rejected' && application && (
         <div className="flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
           <XCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>

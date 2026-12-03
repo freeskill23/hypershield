@@ -183,7 +183,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [orderSelectedIds, setOrderSelectedIds] = useState<Set<string>>(new Set());
   const [batchPlanId, setBatchPlanId] = useState('');
-  const [memberFilter, setMemberFilter] = useState<'all' | 'special_requested' | 'special_approved'>('all');
+  const [memberFilter, setMemberFilter] = useState<'all' | 'special_requested' | 'special_approved' | 'b2b' | 'b2b_requested' | 'b2b_approved'>('all');
   const [memberSearch, setMemberSearch] = useState('');
   const [pwModalId, setPwModalId] = useState<string | null>(null);
   const [pwValue, setPwValue] = useState('');
@@ -639,6 +639,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     let list = profiles;
     if (memberFilter === 'special_requested') list = list.filter(p => p.special_member_status === 'requested');
     if (memberFilter === 'special_approved') list = list.filter(p => p.special_member_status === 'approved');
+    if (memberFilter === 'b2b') list = list.filter(p => p.b2b_status && p.b2b_status !== 'none');
+    if (memberFilter === 'b2b_requested') list = list.filter(p => p.b2b_status === 'requested');
+    if (memberFilter === 'b2b_approved') list = list.filter(p => p.b2b_status === 'approved');
     const q = memberSearch.trim().toLowerCase();
     if (q) {
       list = list.filter(p =>
@@ -1798,13 +1801,15 @@ export default function AdminDashboard({ profile, products, categories, orders, 
               />
             </div>
             <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-              {([['all', '전체'], ['special_requested', '특별회원미승인'], ['special_approved', '특별회원승인']] as [typeof memberFilter, string][]).map(([k, label]) => {
+              {([['all', '전체'], ['special_requested', '특별회원미승인'], ['special_approved', '특별회원승인'], ['b2b', '사업자회원'], ['b2b_requested', '사업자미승인'], ['b2b_approved', '사업자승인']] as [typeof memberFilter, string][]).map(([k, label]) => {
                 const pendingSpecialCount = k === 'special_requested' ? profiles.filter(p => p.special_member_status === 'requested').length : 0;
+                const pendingB2BCount = k === 'b2b_requested' ? profiles.filter(p => p.b2b_status === 'requested').length : 0;
+                const badge = pendingSpecialCount || pendingB2BCount;
                 return (
                 <button key={k} onClick={() => setMemberFilter(k)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition ${memberFilter === k ? 'bg-cyan text-white shadow-glow' : 'text-slate-500 hover:text-slate-700'}`}>
                   {label}
-                  {pendingSpecialCount > 0 && (
-                    <span className={`ml-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${memberFilter === k ? 'bg-white text-cyan' : 'bg-red-500 text-white animate-pulse'}`}>{pendingSpecialCount}</span>
+                  {badge > 0 && (
+                    <span className={`ml-1.5 inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${memberFilter === k ? 'bg-white text-cyan' : 'bg-red-500 text-white animate-pulse'}`}>{badge}</span>
                   )}
                 </button>
                 );
@@ -1839,6 +1844,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                     <th className="px-4 py-3 font-medium">카페 닉네임</th>
                     <th className="px-4 py-3 font-medium">카페 회원 여부</th>
                     <th className="px-4 py-3 font-medium">특별회원</th>
+                    <th className="px-4 py-3 font-medium">사업자몰</th>
                     <th className="px-4 py-3 font-medium">연락처</th>
                     <th className="px-4 py-3 font-medium">구독 상태</th>
                     <th className="px-4 py-3 font-medium">등급</th>
@@ -1877,6 +1883,28 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
                           )}
+                        </td>
+                        <td className="px-4 py-3">
+                          {(() => {
+                            const b2bApp = b2bApplications.filter(a => a.user_id === p.id).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+                            if (p.b2b_status === 'approved') return (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-green-500/40 bg-green-500/5 px-2.5 py-0.5 text-xs font-medium text-green-400"><CheckCircle2 className="h-3 w-3" /> 승인{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                            );
+                            if (p.b2b_status === 'requested') return (
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/5 px-2.5 py-0.5 text-xs font-medium text-amber-600"><Clock className="h-3 w-3" /> 대기{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                                <div className="flex gap-1">
+                                  {b2bApp && <button onClick={() => handleViewLicense(b2bApp.license_path)} className="rounded-md border border-navy-700 px-1.5 py-0.5 text-[10px] text-slate-600 transition hover:border-cyan hover:text-cyan">등록증</button>}
+                                  {b2bApp && <button onClick={() => handleReviewB2BApplication(b2bApp.id, p.id, 'approved', b2bApp.company_name)} disabled={busy} className="rounded-md border border-green-500/50 px-1.5 py-0.5 text-[10px] font-medium text-green-500 hover:bg-green-500/10">승인</button>}
+                                  {b2bApp && <button onClick={() => handleReviewB2BApplication(b2bApp.id, p.id, 'rejected', b2bApp.company_name)} disabled={busy} className="rounded-md border border-red-500/50 px-1.5 py-0.5 text-[10px] font-medium text-red-400 hover:bg-red-500/10">반려</button>}
+                                </div>
+                              </div>
+                            );
+                            if (p.b2b_status === 'rejected') return (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-red-500/40 bg-red-500/5 px-2.5 py-0.5 text-xs font-medium text-red-400"><XCircle className="h-3 w-3" /> 반려{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                            );
+                            return <span className="text-xs text-slate-400">—</span>;
+                          })()}
                         </td>
                         <td className="px-4 py-3 text-slate-600">{p.phone ?? '—'}</td>
                         <td className="px-4 py-3">

@@ -102,7 +102,7 @@ function Shell() {
     if (channel === 'b2b' && profile.b2b_status !== 'approved') {
       setRoute({ name: 'b2b_apply' });
     }
-  }, [profile, channel]);
+  }, [profile, channel, profile?.b2b_status]);
 
   useEffect(() => {
     if (!profile) return;
@@ -390,6 +390,13 @@ function ShellContent({
             post={posts.find((p) => p.id === route.postId) ?? null}
             onBack={() => navigate({ name: 'board' })}
             isAuthenticated={true}
+          />
+        ) : channel === 'b2b' && profile.b2b_status !== 'approved' ? (
+          <B2BGate
+            profile={profile}
+            application={b2bApplication}
+            onRefresh={b2bRefresh}
+            onBack={() => { onSwitchChannel('member'); navigate({ name: 'shop' }); }}
           />
         ) : route.name === 'b2b_apply' ? (
           <B2BGate
