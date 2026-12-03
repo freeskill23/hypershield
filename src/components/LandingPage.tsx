@@ -7,8 +7,8 @@ interface Props {
 
 export default function LandingPage({ onEnter, onEnterB2B }: Props) {
   return (
-    <div className="flex min-h-screen flex-col bg-navy-950">
-      <div className="relative flex flex-1 flex-col items-center justify-center px-6 py-20">
+    <div className="flex min-h-screen flex-col overflow-hidden bg-navy-950">
+      <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-20">
         <div className="pointer-events-none absolute inset-0">
           <div className="absolute -top-32 -left-24 h-96 w-96 rounded-full bg-cyan/10 blur-3xl" />
           <div className="absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-gold/10 blur-3xl" />
@@ -43,7 +43,6 @@ export default function LandingPage({ onEnter, onEnterB2B }: Props) {
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
-          <a href="#admin" className="text-slate-700 transition hover:text-slate-500">관리자</a>
         </div>
       </footer>
     </div>

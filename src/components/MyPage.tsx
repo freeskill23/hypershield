@@ -24,6 +24,7 @@ interface Props {
   products: Product[];
   settings: Setting[];
   onRefresh: () => void;
+  channel?: 'member' | 'b2b';
 }
 
 type Tab = 'overview' | 'orders' | 'addresses' | 'inquiries' | 'trials' | 'password';
@@ -149,7 +150,7 @@ function PasswordChangeSection() {
   );
 }
 
-export default function MyPage({ profile, orders, orderItems, addresses, plans, inquiries, reviews, products, settings, onRefresh }: Props) {
+export default function MyPage({ profile, orders, orderItems, addresses, plans, inquiries, reviews, products, settings, onRefresh, channel = 'member' }: Props) {
   const [tab, setTab] = useState<Tab>(loadInitialTab);
 
   useEffect(() => {
@@ -333,7 +334,7 @@ export default function MyPage({ profile, orders, orderItems, addresses, plans, 
           ['orders', '주문 내역'],
           ['addresses', '배송지 관리'],
           ['inquiries', '1:1 문의'],
-          ['trials', '체험단'],
+          ...(channel === 'b2b' ? [] : [['trials', '체험단'] as [Tab, string]]),
           ['password', '비밀번호 변경'],
         ] as [Tab, string][]).map(([k, label]) => (
           <button

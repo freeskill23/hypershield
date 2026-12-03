@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2, ShoppingBag } from 'lucide-react';
+import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2 } from 'lucide-react';
 import { Product, Category, BillingPeriod, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
 
@@ -78,27 +78,28 @@ export default function ShopMain({
 
   return (
     <div className="space-y-6">
-      {/* Dual banner: board + trials */}
+      {/* Dual banner: board + trials (membership mall only) */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {channel === 'member' && (
         <button
-          onClick={() => onSwitchChannel(channel === 'b2b' ? 'member' : 'b2b')}
+          onClick={() => onSwitchChannel('b2b')}
           className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-cyan/40 md:p-6"
         >
           <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-cyan/10 blur-3xl" />
           <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-cyan/10 text-cyan transition group-hover:bg-cyan/20">
-            {channel === 'b2b' ? <ShoppingBag className="h-6 w-6" /> : <Building2 className="h-6 w-6" />}
+            <Building2 className="h-6 w-6" />
           </div>
           <div className="relative flex-1">
             <h2 className="font-gothic text-lg font-bold text-slate-800">
-              {channel === 'b2b' ? '멤버쉽몰로 전환' : '사업자몰로 전환'}
+              사업자몰로 전환
             </h2>
             <p className="mt-0.5 text-sm text-slate-400">
-              {channel === 'b2b' ? '멤버쉽 회원 전용 쇼핑몰' : '사업자등록증 승인 후 이용하는 B2B 전용몰'}
+              사업자등록증 승인 후 이용하는 B2B 전용몰
             </p>
           </div>
           <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-cyan" />
         </button>
-
+        )}
         <button
           onClick={onGoBoard}
           className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-cyan/40 md:p-6"
@@ -114,7 +115,7 @@ export default function ShopMain({
           <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-cyan" />
         </button>
 
-        {hasActiveSubscription && billingPeriod === 'annual' ? (
+        {channel === 'member' && (hasActiveSubscription && billingPeriod === 'annual' ? (
           <button
             onClick={onGoTrials}
             className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-gold/40 md:p-6"
@@ -159,7 +160,7 @@ export default function ShopMain({
             </div>
             <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-gold-light" />
           </button>
-        )}
+        ))}
       </div>
 
       {/* Search + categories */}

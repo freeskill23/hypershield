@@ -9,6 +9,7 @@ import {
 } from './lib/data';
 import { Profile, Post, Setting, Product, SelectedOption, Inquiry, TrialApplication, ShopChannel, B2BApplication } from './lib/types';
 import Gatekeeper from './components/Gatekeeper';
+import B2BGatekeeper from './components/B2BGatekeeper';
 import SubscriptionGate from './components/SubscriptionGate';
 import LandingPage from './components/LandingPage';
 import BoardList from './components/BoardList';
@@ -209,7 +210,7 @@ function Shell() {
   }
 
   if (showAuth && !profile) {
-    return <Gatekeeper />;
+    return channel === 'b2b' ? <B2BGatekeeper /> : <Gatekeeper />;
   }
 
   if (!profile) {
@@ -431,20 +432,24 @@ function ShellContent({
             }}
           />
         ) : route.name === 'trials' ? (
-          <MyTrials
-            trials={trials}
-            products={products}
-            userId={profile.id}
-            onRefresh={refreshAll}
-          />
+          channel === 'b2b' ? null : (
+            <MyTrials
+              trials={trials}
+              products={products}
+              userId={profile.id}
+              onRefresh={refreshAll}
+            />
+          )
         ) : route.name === 'subscribe' ? (
-          <SubscriptionGate
-            profile={profile}
-            plans={plans}
-            settings={settings}
-            onSignOut={signOut}
-            onActivated={refreshAll}
-          />
+          channel === 'b2b' ? null : (
+            <SubscriptionGate
+              profile={profile}
+              plans={plans}
+              settings={settings}
+              onSignOut={signOut}
+              onActivated={refreshAll}
+            />
+          )
         ) : route.name === 'mypage' ? (
           <MyPage
             profile={profile}
@@ -457,6 +462,7 @@ function ShellContent({
             products={products}
             settings={settings}
             onRefresh={refreshAll}
+            channel={channel}
           />
         ) : (
           <ShopMain
@@ -486,12 +492,6 @@ function ShellContent({
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
-          <button
-            onClick={() => { onSwitchChannel(channel === 'b2b' ? 'member' : 'b2b'); navigate({ name: 'shop' }); }}
-            className="text-slate-500 transition hover:text-cyan"
-          >
-            {channel === 'b2b' ? '멤버쉽몰로 전환' : '사업자몰로 전환'}
-          </button>
           <a href="#admin" className="text-slate-500 transition hover:text-slate-400">관리자</a>
         </div>
       </footer>
