@@ -7,12 +7,15 @@ import { submitB2BApplication } from '../lib/data';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { translateAuthError } from '../lib/format';
 
+const SAVED_B2B_EMAIL_KEY = 'hypershield_b2b_saved_email';
+
 export default function B2BGatekeeper() {
   const { signIn, signUp, error } = useAuth();
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem(SAVED_B2B_EMAIL_KEY) ?? '');
+  const [rememberEmail, setRememberEmail] = useState(() => Boolean(localStorage.getItem(SAVED_B2B_EMAIL_KEY)));
   const [password, setPassword] = useState('');
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [fullName, setFullName] = useState('');
@@ -30,6 +33,8 @@ export default function B2BGatekeeper() {
     setBusy(true);
     setLocalError(null);
     try {
+      if (rememberEmail) localStorage.setItem(SAVED_B2B_EMAIL_KEY, email.trim());
+      else localStorage.removeItem(SAVED_B2B_EMAIL_KEY);
       await signIn({ email: email.trim(), password });
     } catch (err: any) {
       setLocalError(translateAuthError(err.message) || '로그인 실패');
@@ -185,7 +190,7 @@ export default function B2BGatekeeper() {
                     <div className="relative">
                       <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com" className="input-field pl-10" />
+                        placeholder="you@example.com" autoComplete="username" className="input-field pl-10" />
                     </div>
                   </div>
                   <div>
@@ -193,8 +198,20 @@ export default function B2BGatekeeper() {
                     <div className="relative">
                       <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input type="password" required value={password} onChange={(e) => setPassword(e.target.value)}
-                        placeholder="••••••••" className="input-field pl-10" />
+                        placeholder="••••••••" autoComplete="current-password" className="input-field pl-10" />
                     </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 text-xs">
+                    <label className="flex cursor-pointer items-center gap-2 text-slate-500">
+                      <input
+                        type="checkbox"
+                        checked={rememberEmail}
+                        onChange={(e) => setRememberEmail(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 accent-cyan"
+                      />
+                      아이디 저장
+                    </label>
+                    <span className="text-slate-400">비밀번호는 브라우저에 안전하게 저장할 수 있습니다.</span>
                   </div>
                   <button type="submit" disabled={busy} className="btn-primary w-full">
                     {busy ? '로그인 중...' : <>입장하기 <ArrowRight className="h-4 w-4" /></>}
@@ -275,7 +292,7 @@ export default function B2BGatekeeper() {
                     <div className="relative">
                       <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)}
-                        placeholder="6자 이상" className="input-field pl-10" />
+                        placeholder="6자 이상" autoComplete="new-password" className="input-field pl-10" />
                     </div>
                   </div>
                   <div>
@@ -283,7 +300,7 @@ export default function B2BGatekeeper() {
                     <div className="relative">
                       <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                       <input type="password" required minLength={6} value={passwordConfirm} onChange={(e) => setPasswordConfirm(e.target.value)}
-                        placeholder="비밀번호 재입력" className="input-field pl-10" />
+                        placeholder="비밀번호 재입력" autoComplete="new-password" className="input-field pl-10" />
                     </div>
                     {passwordConfirm.length > 0 && password !== passwordConfirm && (
                       <p className="mt-1 text-xs text-red-500">비밀번호가 일치하지 않습니다.</p>
