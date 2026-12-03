@@ -85,13 +85,15 @@ function Shell() {
   const postsHook = usePosts(true);
   const plansHook = useSubscriptionPlans(true);
   const settingsHook = useSettings(true);
+  const [channel, setChannel] = useState<ShopChannel>(() => {
+    try { return (localStorage.getItem('shop_channel') as ShopChannel) || 'member'; } catch { return 'member'; }
+  });
   const cartHook = useCart(profile?.id, channel);
   const addressesHook = useAddresses(profile?.id);
   const inquiriesHook = useInquiries(profile?.id, authReady);
   const reviewsHook = useReviews(true);
   const trialsHook = useTrialApplications(profile?.id, authReady);
   const b2bHook = useMyB2BApplication(profile?.id);
-  const [channel, setChannel] = useState<ShopChannel>('member');
 
   // 로그인한 사용자가 'member'인데 사업자몰 경로로 접근하면 승인 여부에 따라 분기
   useEffect(() => {
@@ -106,7 +108,6 @@ function Shell() {
     const saved = localStorage.getItem('shop_channel');
     if (saved === 'b2b' || saved === 'member') setChannel(saved);
   }, [profile?.id]);
-
   const switchChannel = useCallback((next: ShopChannel) => {
     setChannel(next);
     try { localStorage.setItem('shop_channel', next); } catch {}
@@ -288,7 +289,7 @@ function ShellContent({
   channel, onSwitchChannel, b2bApplication, b2bRefresh,
   products, categories, orders, orderItems, profiles, posts, plans, settings,
   cartItems, addresses, inquiries, reviews, trials, onRefreshCart, cartCount,
-  buyNowItem, onBuyNow,
+  buyNowItem, onBuyNow, onGoBoard, onGoTrials, onSubscribe,
 }: {
   profile: Profile;
   route: Route;
@@ -316,6 +317,9 @@ function ShellContent({
   cartCount: number;
   buyNowItem: { product: Product; quantity: number; selected_options?: SelectedOption[] } | null;
   onBuyNow: (item: { product: Product; quantity: number; selected_options?: SelectedOption[] }) => void;
+  onGoBoard: () => void;
+  onGoTrials: () => void;
+  onSubscribe: () => void;
 }) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
     route.name === 'shop' ? (route.categoryId ?? null) : null,
@@ -468,9 +472,9 @@ function ShellContent({
             onSelectProduct={(id) => navigate({ name: 'product', productId: id })}
             onSelectCategory={(id) => { setSelectedCategoryId(id); navigate({ name: 'shop', categoryId: id }); }}
             selectedCategoryId={selectedCategoryId}
-            onGoBoard={() => navigate({ name: 'board' })}
-            onGoTrials={() => navigate({ name: 'trials' })}
-            onSubscribe={() => navigate({ name: 'subscribe' })}
+            onGoBoard={onGoBoard}
+            onGoTrials={onGoTrials}
+            onSubscribe={onSubscribe}
           />
         )}
       </main>

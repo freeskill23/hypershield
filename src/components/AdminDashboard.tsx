@@ -1133,7 +1133,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                         <div>
                           <div className="text-sm font-medium text-slate-800">{p.full_name}</div>
                           <div className="text-xs text-slate-500">{p.cafe_nickname ?? '—'} · {p.email}</div>
-                          <div className="mt-0.5 text-xs text-slate-400">연락처: {p.phone ?? '—'} · 구독시작: {formatDate(p.subscription_started_at)}</div>
+                          <div className="mt-0.5 text-xs text-slate-400">연락처: {p.phone ?? '—'} · 구독시작: {p.subscription_started_at ? formatDate(p.subscription_started_at) : '—'}</div>
                         </div>
                       </div>
                       <div className="text-right">

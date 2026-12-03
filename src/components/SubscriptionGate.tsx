@@ -75,6 +75,7 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
     (async () => {
       setBusy('redirect-confirm');
       setError(null);
+      let confirmError: string | null = null;
       for (let attempt = 0; attempt < 8; attempt++) {
         try {
           if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
@@ -95,9 +96,11 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
             setBusy(null);
             return;
           }
+          confirmError = result.error || '결제 확인에 실패했습니다.';
           if (attempt < 7) continue;
           setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
         } catch (e: any) {
+          confirmError = e.message || '결제 확인 중 오류가 발생했습니다.';
           if (attempt < 7) continue;
           setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
         }

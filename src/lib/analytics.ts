@@ -78,6 +78,7 @@ export async function logPageView(path: string): Promise<void> {
       userAgent = '';
     }
 
+    if (!supabase) return;
     await supabase.from('visitor_logs').insert({
       session_id: getSessionId(),
       path,
