@@ -75,7 +75,7 @@ export default function B2BGatekeeper() {
         representativeName: representativeName.trim(),
         licensePath: path,
       });
-      if (!result.ok) throw new Error(result.error ?? '입점 신청 접수에 실패했습니다.');
+      if (!result.ok) throw new Error(result.error ?? '신청 접수에 실패했습니다.');
       setSubmitted(true);
     } catch (err: any) {
       setLocalError(err?.message || '가입 실패');
@@ -92,7 +92,7 @@ export default function B2BGatekeeper() {
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-green-500/10">
             <CheckCircle2 className="h-7 w-7 text-green-500" />
           </div>
-          <h1 className="font-gothic text-xl font-bold text-slate-800">입점 신청 접수 완료</h1>
+          <h1 className="font-gothic text-xl font-bold text-slate-800">사업자몰 신청 접수 완료</h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-400">
             사업자등록증 확인 후 관리자 승인을 진행합니다.
             <br />
@@ -167,7 +167,7 @@ export default function B2BGatekeeper() {
                     mode === 'signup' ? 'bg-gold text-white shadow-gold' : 'text-slate-500 hover:text-slate-700'
                   }`}
                 >
-                  입점 신청
+                  사업자 등록
                 </button>
               </div>
 
@@ -304,7 +304,7 @@ export default function B2BGatekeeper() {
                     {busy ? (
                       <><Loader2 className="h-4 w-4 animate-spin" /> {licenseUploading ? '사업자등록증 업로드 중...' : '접수 중...'}</>
                     ) : (
-                      <><Upload className="h-4 w-4" /> 가입하고 입점 신청하기 <ArrowRight className="h-4 w-4" /></>
+                      <><Upload className="h-4 w-4" /> 가입하고 신청하기 <ArrowRight className="h-4 w-4" /></>
                     )}
                   </button>
                 </form>
@@ -313,7 +313,7 @@ export default function B2BGatekeeper() {
 
             <div className="mt-4 flex items-start justify-center gap-2 text-center text-xs text-slate-500">
               <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold" />
-              <p>입점 승인 후 별도 구독 결제 없이 사업자몰을 이용할 수 있습니다.</p>
+              <p>승인 완료 후 이용할 수 있습니다.</p>
             </div>
           </div>
         </main>

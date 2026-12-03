@@ -164,7 +164,7 @@ export async function updateProduct(id: string, patch: Partial<Product>) {
 }
 
 // ============================================================
-// B2B applications (입점 승인 관리)
+// B2B applications (승인 관리)
 // ============================================================
 
 export function useAdminB2BApplications(enabled: boolean = true) {

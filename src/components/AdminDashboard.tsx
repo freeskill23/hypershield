@@ -456,7 +456,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   }
   async function handleReviewB2BApplication(appId: string, userId: string, status: 'approved' | 'rejected', companyName: string) {
     if (status === 'approved') {
-      if (!confirm(`'${companyName}' 사업자몰 입점을 승인하시겠습니까?`)) return;
+      if (!confirm(`'${companyName}' 사업자몰 이용을 승인하시겠습니까?`)) return;
     } else {
       const reason = prompt('거절 사유를 입력해 주세요 (선택):') ?? '';
       await reviewB2BApplication(appId, userId, 'rejected', companyName, reason.trim() || undefined);
@@ -881,7 +881,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     setReviewF(emptyReviewForm);
   }
 
-  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 입점승인'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
+  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 승인관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
 
   return (
     <div className="space-y-6">
@@ -1569,16 +1569,16 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         </div>
       )}
 
-      {/* ── B2B 입점승인 ── */}
+      {/* ── B2B 승인관리 ── */}
       {tab === 'b2b_applications' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 입점 승인 <span className="ml-1 text-xs font-normal text-slate-500">({b2bApplications.filter(a => a.status === 'pending').length}건 대기)</span></h2>
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 승인 관리 <span className="ml-1 text-xs font-normal text-slate-500">({b2bApplications.filter(a => a.status === 'pending').length}건 대기)</span></h2>
           </div>
           {b2bApplications.length === 0 ? (
             <div className="card-surface grid place-items-center py-16 text-center">
               <Building2 className="mb-3 h-10 w-10 text-slate-700" />
-              <p className="text-sm text-slate-500">B2B 입점 신청이 없습니다.</p>
+              <p className="text-sm text-slate-500">B2B 신청이 없습니다.</p>
             </div>
           ) : (
             <div className="space-y-3">

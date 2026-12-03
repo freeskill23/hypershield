@@ -93,7 +93,7 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-gold/10">
             <Clock className="h-7 w-7 text-gold" />
           </div>
-          <h1 className="font-gothic text-xl font-bold text-slate-800">B2B 사업자몰 입점 신청 접수</h1>
+          <h1 className="font-gothic text-xl font-bold text-slate-800">사업자몰 신청 접수</h1>
           <p className="mt-3 text-sm leading-relaxed text-slate-400">
             사업자등록증 확인 후 관리자 승인을 진행합니다.
             <br />
@@ -165,7 +165,7 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-cyan/10">
             <Building2 className="h-7 w-7 text-cyan" />
           </div>
-          <h1 className="font-gothic text-xl font-bold text-slate-800">B2B 사업자몰 입점 신청</h1>
+          <h1 className="font-gothic text-xl font-bold text-slate-800">사업자몰 이용 신청</h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-400">
             사업자등록증을 첨부해 신청해 주세요.
             <br />
@@ -263,7 +263,7 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
           {busy ? (
             <><Loader2 className="h-4 w-4 animate-spin" /> {uploading ? '업로드 중...' : '접수 중...'}</>
           ) : (
-            <><Upload className="h-4 w-4" /> 입점 신청하기</>
+            <><Upload className="h-4 w-4" /> 신청하기</>
           )}
         </button>
       </form>
