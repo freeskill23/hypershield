@@ -5,9 +5,9 @@ import {
   useProducts, useCategories, useOrders, useUserOrderItems, useProfiles, usePosts,
   useSubscriptionPlans, useCart, useAddresses, useSettings, useInquiries, useReviews,
   useTrialApplications, getMyPendingCardOrders, confirmOrderPayment,
-  getMyPendingCardPayments, confirmManualSubscriptionPayment,
+  getMyPendingCardPayments, confirmManualSubscriptionPayment, useMyB2BApplication,
 } from './lib/data';
-import { Profile, Post, Setting, Product, SelectedOption, Inquiry, TrialApplication } from './lib/types';
+import { Profile, Post, Setting, Product, SelectedOption, Inquiry, TrialApplication, ShopChannel, B2BApplication } from './lib/types';
 import Gatekeeper from './components/Gatekeeper';
 import SubscriptionGate from './components/SubscriptionGate';
 import LandingPage from './components/LandingPage';
@@ -19,6 +19,7 @@ import Cart from './components/Cart';
 import Checkout from './components/Checkout';
 import MyPage from './components/MyPage';
 import MyTrials from './components/MyTrials';
+import B2BGate from './components/B2BGate';
 import AdminApp from './components/AdminApp';
 import ErrorBoundary from './components/ErrorBoundary';
 import { logPageView } from './lib/analytics';
@@ -33,6 +34,7 @@ type Route =
   | { name: 'checkout' }
   | { name: 'trials' }
   | { name: 'subscribe' }
+  | { name: 'b2b_apply' }
   | { name: 'mypage' };
 
 function routeToHash(r: Route): string {
@@ -45,6 +47,7 @@ function routeToHash(r: Route): string {
     case 'cart': return '#cart';
     case 'trials': return '#trials';
     case 'subscribe': return '#subscribe';
+    case 'b2b_apply': return '#b2b-apply';
     case 'checkout': return '#checkout';
     case 'mypage': return '#mypage';
   }
@@ -61,6 +64,7 @@ function hashToRoute(hash: string): Route {
   if (h === 'checkout') return { name: 'checkout' };
   if (h === 'trials') return { name: 'trials' };
   if (h === 'subscribe') return { name: 'subscribe' };
+  if (h === 'b2b-apply') return { name: 'b2b_apply' };
   if (h === 'mypage') return { name: 'mypage' };
   return { name: 'landing' };
 }
@@ -81,11 +85,32 @@ function Shell() {
   const postsHook = usePosts(true);
   const plansHook = useSubscriptionPlans(true);
   const settingsHook = useSettings(true);
-  const cartHook = useCart(profile?.id);
+  const cartHook = useCart(profile?.id, channel);
   const addressesHook = useAddresses(profile?.id);
   const inquiriesHook = useInquiries(profile?.id, authReady);
   const reviewsHook = useReviews(true);
   const trialsHook = useTrialApplications(profile?.id, authReady);
+  const b2bHook = useMyB2BApplication(profile?.id);
+  const [channel, setChannel] = useState<ShopChannel>('member');
+
+  // 로그인한 사용자가 'member'인데 사업자몰 경로로 접근하면 승인 여부에 따라 분기
+  useEffect(() => {
+    if (!profile) return;
+    if (channel === 'b2b' && profile.b2b_status !== 'approved') {
+      setRoute({ name: 'b2b_apply' });
+    }
+  }, [profile, channel]);
+
+  useEffect(() => {
+    if (!profile) return;
+    const saved = localStorage.getItem('shop_channel');
+    if (saved === 'b2b' || saved === 'member') setChannel(saved);
+  }, [profile?.id]);
+
+  const switchChannel = useCallback((next: ShopChannel) => {
+    setChannel(next);
+    try { localStorage.setItem('shop_channel', next); } catch {}
+  }, []);
 
   useEffect(() => {
     if (!profile) return;
@@ -167,6 +192,7 @@ function Shell() {
     const hash = window.location.hash.replace('#', '');
     if (hash === 'board') setRoute({ name: 'board' });
     else if (hash.startsWith('post/')) setRoute({ name: 'post', postId: hash.slice(5) });
+    else if (hash === 'shop' || hash.startsWith('shop/') || hash === 'b2b-apply') setRoute(hashToRoute(hash));
     else setRoute({ name: 'landing' });
   }, [profile, showAuth, loading]);
 
@@ -212,7 +238,8 @@ function Shell() {
     logPageView('/');
     return (
       <LandingPage
-        onEnter={() => setShowAuth(true)}
+        onEnter={() => { switchChannel('member'); navigate({ name: 'shop' }); setShowAuth(false); }}
+        onEnterB2B={() => { switchChannel('b2b'); navigate({ name: 'shop' }); setShowAuth(false); }}
         onViewBoard={() => navigate({ name: 'board' })}
         onViewPost={(id) => navigate({ name: 'post', postId: id })}
       />
@@ -227,6 +254,10 @@ function Shell() {
         navigate={navigate}
         signOut={signOut}
         refreshAll={refreshAll}
+        channel={channel}
+        onSwitchChannel={switchChannel}
+        b2bApplication={b2bHook.application}
+        b2bRefresh={b2bHook.refresh}
         products={productsHook.items}
         categories={categoriesHook.items}
         orders={ordersHook.items}
@@ -244,6 +275,9 @@ function Shell() {
         cartCount={cartHook.items.length}
         buyNowItem={buyNowItem}
         onBuyNow={(item) => { setBuyNowItem(item); navigate({ name: 'checkout' }); }}
+        onGoBoard={() => navigate({ name: 'board' })}
+        onGoTrials={() => navigate({ name: 'trials' })}
+        onSubscribe={() => navigate({ name: 'subscribe' })}
       />
     </ErrorBoundary>
   );
@@ -251,6 +285,7 @@ function Shell() {
 
 function ShellContent({
   profile, route, navigate, signOut, refreshAll,
+  channel, onSwitchChannel, b2bApplication, b2bRefresh,
   products, categories, orders, orderItems, profiles, posts, plans, settings,
   cartItems, addresses, inquiries, reviews, trials, onRefreshCart, cartCount,
   buyNowItem, onBuyNow,
@@ -260,6 +295,10 @@ function ShellContent({
   navigate: (r: Route) => void;
   signOut: () => Promise<void>;
   refreshAll: () => void;
+  channel: ShopChannel;
+  onSwitchChannel: (c: ShopChannel) => void;
+  b2bApplication: B2BApplication | null;
+  b2bRefresh: () => void;
   products: any[];
   categories: any[];
   orders: any[];
@@ -298,7 +337,9 @@ function ShellContent({
             onClick={() => navigate({ name: 'shop' })}            className="text-left transition hover:text-cyan"
           >
             <div className="text-[9px] font-medium uppercase tracking-[0.3em] text-slate-500">HYPERSHIELD</div>
-            <div className="font-gothic text-base font-bold tracking-tight text-slate-800">하이퍼쉴드 멤버쉽</div>
+            <div className="font-gothic text-base font-bold tracking-tight text-slate-800">
+            {channel === 'b2b' ? '하이퍼쉴드 사업자몰' : '하이퍼쉴드 멤버쉽'}
+          </div>
           </button>
 
           <div className="flex items-center gap-3">
@@ -347,12 +388,20 @@ function ShellContent({
             onBack={() => navigate({ name: 'board' })}
             isAuthenticated={true}
           />
+        ) : route.name === 'b2b_apply' ? (
+          <B2BGate
+            profile={profile}
+            application={b2bApplication}
+            onRefresh={b2bRefresh}
+            onBack={() => { onSwitchChannel('member'); navigate({ name: 'shop' }); }}
+          />
         ) : route.name === 'product' ? (
           <ProductDetail
             product={products.find((p) => p.id === route.productId) ?? null}
             settings={settings}
             reviews={reviews.filter((r: any) => r.product_id === route.productId)}
             hasActiveSubscription={profile.subscription_status === 'active'}
+            channel={channel}
             onBack={() => navigate({ name: 'shop' })}
             onBuyNow={onBuyNow}
             onAddedToCart={onRefreshCart}
@@ -360,6 +409,7 @@ function ShellContent({
         ) : route.name === 'cart' ? (
           <Cart
             cartItems={cartItems}
+            channel={channel}
             onBack={() => navigate({ name: 'shop' })}
             onCheckout={() => navigate({ name: 'checkout' })}
             onRefresh={onRefreshCart}
@@ -371,6 +421,7 @@ function ShellContent({
             addresses={addresses}
             userId={profile.id}
             settings={settings}
+            channel={channel}
             onBack={() => navigate({ name: 'cart' })}
             onComplete={() => {
               refreshAll();
@@ -412,6 +463,8 @@ function ShellContent({
             userTier={profile.subscription_tier}
             hasActiveSubscription={profile.subscription_status === 'active'}
             billingPeriod={profile.subscription_billing_period}
+            channel={channel}
+            onSwitchChannel={onSwitchChannel}
             onSelectProduct={(id) => navigate({ name: 'product', productId: id })}
             onSelectCategory={(id) => { setSelectedCategoryId(id); navigate({ name: 'shop', categoryId: id }); }}
             selectedCategoryId={selectedCategoryId}
@@ -430,7 +483,13 @@ function ShellContent({
           <p>연락처 : 031-535-1799</p>
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
-          <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드 멤버쉽</span>
+          <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
+          <button
+            onClick={() => { onSwitchChannel(channel === 'b2b' ? 'member' : 'b2b'); navigate({ name: 'shop' }); }}
+            className="text-slate-500 transition hover:text-cyan"
+          >
+            {channel === 'b2b' ? '멤버쉽몰로 전환' : '사업자몰로 전환'}
+          </button>
           <a href="#admin" className="text-slate-500 transition hover:text-slate-400">관리자</a>
         </div>
       </footer>

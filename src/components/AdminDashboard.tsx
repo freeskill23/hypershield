@@ -8,7 +8,7 @@ import {
   Power, ShieldCheck, Building2, Receipt,
 } from 'lucide-react';
 import {
-  Profile, Product, ProductOption, Category, Order, OrderItem, Post, SubscriptionPlan, OrderStatus, Setting, Inquiry, Review, TrialApplication, TrialStatus, CafeMembership, SpecialMemberStatus,
+  Profile, Product, ProductOption, Category, Order, OrderItem, Post, SubscriptionPlan, OrderStatus, Setting, Inquiry, Review, TrialApplication, TrialStatus, CafeMembership, SpecialMemberStatus, B2BApplication,
 } from '../lib/types';
 import { formatKRW, formatDate, formatDateTime, calcDiscountRate, formatPhoneNumber, getRemainingDays, formatKCPTransactionDate } from '../lib/format';
 import {
@@ -25,11 +25,12 @@ import {
   approveTrialApplication, rejectTrialApplication, shipTrialApplication, completeTrialApplication, deleteTrialApplication,
   fetchPendingBankTransfers, confirmBankTransferPayment, rejectBankTransferPayment,
   fetchVisitorLogs, analyzeVisitorLogs,
+  reviewB2BApplication, createB2BLicenseUrl, revokeB2BAccess,
 } from '../lib/adminData';
 import ImageUpload from './ImageUpload';
 import RichTextEditor from './RichTextEditor';
 
-type Tab = 'overview' | 'products' | 'orders' | 'members' | 'posts' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
+type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'orders' | 'members' | 'posts' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
 type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request';
 
 const orderSubTabs: [OrderSubTab, string, OrderStatus[]][] = [
@@ -65,12 +66,12 @@ function isNewer(iso: string | null, ts: number): boolean {
 
 interface Props {
   profile: Profile; products: Product[]; categories: Category[]; orders: Order[]; orderItems: OrderItem[];
-  profiles: Profile[]; posts: Post[]; plans: SubscriptionPlan[]; settings: Setting[]; inquiries: Inquiry[]; reviews: Review[]; trials: TrialApplication[]; refresh: () => void;
+  profiles: Profile[]; posts: Post[]; plans: SubscriptionPlan[]; settings: Setting[]; inquiries: Inquiry[]; reviews: Review[]; trials: TrialApplication[]; b2bApplications: B2BApplication[]; refresh: () => void;
 }
 
 interface OptionFormRow { name: string; values: { label: string; price_addition: string }[]; }
-interface ProductForm { name: string; category_ids: string[]; original_price: string; club_price: string; description: string; image_url: string; sub_images: string[]; detail_images: string[]; detail_link: string; sku: string; stock: string; is_active: boolean; is_trial_available: boolean; sort_order: string; options: OptionFormRow[]; youtube_urls: string[]; use_default_shipping: boolean; shipping_fee: string; shipping_type: string; }
-const emptyProductForm: ProductForm = { name: '', category_ids: [], original_price: '', club_price: '', description: '', image_url: '', sub_images: [], detail_images: [], detail_link: '', sku: '', stock: '100', is_active: true, is_trial_available: false, sort_order: '0', options: [], youtube_urls: [], use_default_shipping: true, shipping_fee: '', shipping_type: 'default' }; 
+interface ProductForm { name: string; category_ids: string[]; original_price: string; club_price: string; b2b_price: string; description: string; image_url: string; sub_images: string[]; detail_images: string[]; detail_link: string; sku: string; stock: string; is_active: boolean; is_b2b_active: boolean; is_trial_available: boolean; sort_order: string; options: OptionFormRow[]; youtube_urls: string[]; use_default_shipping: boolean; shipping_fee: string; shipping_type: string; }
+const emptyProductForm: ProductForm = { name: '', category_ids: [], original_price: '', club_price: '', b2b_price: '', description: '', image_url: '', sub_images: [], detail_images: [], detail_link: '', sku: '', stock: '100', is_active: true, is_b2b_active: false, is_trial_available: false, sort_order: '0', options: [], youtube_urls: [], use_default_shipping: true, shipping_fee: '', shipping_type: 'default' }; 
 
 interface PostForm { title: string; content: string; excerpt: string; category: string; visibility: 'public' | 'members'; is_pinned: boolean; }
 const emptyPostForm: PostForm = { title: '', content: '', excerpt: '', category: '', visibility: 'public', is_pinned: false };
@@ -100,6 +101,12 @@ const subStatusConfig: Record<string, { label: string; cls: string }> = {
   expired: { label: '만료', cls: 'border-slate-600 text-slate-500' },
 };
 
+const b2bAppStatusConfig: Record<string, { label: string; cls: string }> = {
+  pending: { label: '승인 대기', cls: 'border-gold/40 text-gold-light bg-gold/5' },
+  approved: { label: '승인 완료', cls: 'border-green-500/40 text-green-400 bg-green-500/5' },
+  rejected: { label: '반려', cls: 'border-red-500/40 text-red-400 bg-red-500/5' },
+};
+
 const IconBtn = ({ onClick, title, icon: Icon, hover }: any) => (
   <button onClick={onClick} title={title}
     className={`grid h-7 w-7 place-items-center rounded-md border border-navy-700 text-slate-400 ${hover}`}>
@@ -125,10 +132,10 @@ const ShippingField = ({ label, value, onSave, type = 'text', hint }: { label: s
   );
 };
 
-export default function AdminDashboard({ profile, products, categories, orders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, refresh }: Props) {
+export default function AdminDashboard({ profile, products, categories, orders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, b2bApplications, refresh }: Props) {
   const initialTab = (() => {
     const h = window.location.hash.replace('#admin', '').replace('/', '');
-    const valid: Tab[] = ['overview', 'products', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
+    const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
     return (valid as string[]).includes(h) ? (h as Tab) : 'overview';
   })();
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -137,7 +144,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   useEffect(() => {
     const onPopState = () => {
       const h = window.location.hash.replace('#admin', '').replace('/', '');
-      const valid: Tab[] = ['overview', 'products', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
+      const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
       setTab((valid as string[]).includes(h) ? (h as Tab) : 'overview');
     };
     window.addEventListener('popstate', onPopState);
@@ -349,7 +356,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     setEditProduct(p);
     const catIds = p.category_ids && p.category_ids.length > 0 ? p.category_ids : (p.category_id ? [p.category_id] : []);
     const opts: OptionFormRow[] = (p.options ?? []).map(o => ({ name: o.name, values: o.values.map(v => ({ label: v.label, price_addition: String(v.price_addition) })) }));
-    setPf({ name: p.name, category_ids: catIds, original_price: String(p.original_price), club_price: String(p.club_price), description: p.description ?? '', image_url: p.image_url ?? '', sub_images: p.sub_images ?? [], detail_images: p.detail_images ?? [], detail_link: p.detail_link ?? '', sku: p.sku ?? '', stock: String(p.stock), is_active: p.is_active, is_trial_available: p.is_trial_available ?? false, sort_order: String(p.sort_order), options: opts, youtube_urls: p.youtube_urls ?? [], use_default_shipping: p.use_default_shipping ?? true, shipping_fee: p.shipping_fee != null ? String(p.shipping_fee) : '', shipping_type: p.shipping_type ?? 'default' });
+    setPf({ name: p.name, category_ids: catIds, original_price: String(p.original_price), club_price: String(p.club_price), b2b_price: p.b2b_price != null ? String(p.b2b_price) : '', description: p.description ?? '', image_url: p.image_url ?? '', sub_images: p.sub_images ?? [], detail_images: p.detail_images ?? [], detail_link: p.detail_link ?? '', sku: p.sku ?? '', stock: String(p.stock), is_active: p.is_active, is_b2b_active: p.is_b2b_active ?? false, is_trial_available: p.is_trial_available ?? false, sort_order: String(p.sort_order), options: opts, youtube_urls: p.youtube_urls ?? [], use_default_shipping: p.use_default_shipping ?? true, shipping_fee: p.shipping_fee != null ? String(p.shipping_fee) : '', shipping_type: p.shipping_type ?? 'default' });
     setShowProductForm(true);
   }
   function toggleProductCategory(catId: string) {
@@ -403,6 +410,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         name: pf.name.trim(), category: primaryCat?.name ?? '', category_id: primaryCat?.id ?? null,
         category_ids: catIdsVal,
         original_price: Number(pf.original_price) || 0, club_price: Number(pf.club_price) || 0,
+        b2b_price: pf.b2b_price.trim() ? Number(pf.b2b_price) : null,
         image_url: pf.image_url.trim() || null, sub_images: subVal, detail_images: detailVal, sku: pf.sku.trim() || null,
         stock: Number(pf.stock) || 0, sort_order: Number(pf.sort_order) || 0,
         detail_link: pf.detail_link.trim() || null,
@@ -412,8 +420,8 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         shipping_fee: shipFee,
         shipping_type: pf.shipping_type,
       };
-      if (editProduct) await updateProduct(editProduct.id, { ...common, description: pf.description.trim() || null, is_active: pf.is_active, is_trial_available: pf.is_trial_available });
-      else await createProduct({ ...common, description: pf.description.trim() || undefined, is_trial_available: pf.is_trial_available });
+      if (editProduct) await updateProduct(editProduct.id, { ...common, description: pf.description.trim() || null, is_active: pf.is_active, is_b2b_active: pf.is_b2b_active, is_trial_available: pf.is_trial_available });
+      else await createProduct({ ...common, description: pf.description.trim() || undefined, is_b2b_active: pf.is_b2b_active, is_trial_available: pf.is_trial_available });
       setShowProductForm(false); refresh();
     } finally { setBusy(false); }
   }
@@ -425,8 +433,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     await createProduct({
       name: `${p.name} (복사)`, category: primaryCat?.name ?? '', category_id: primaryCat?.id ?? null,
       category_ids: catIds.length > 0 ? catIds : null,
-      original_price: p.original_price, club_price: p.club_price,
-      description: p.description ?? undefined,
+      original_price: p.original_price, club_price: p.club_price, b2b_price: p.b2b_price ?? undefined,
       image_url: p.image_url, sub_images: p.sub_images ?? undefined, detail_images: p.detail_images ?? undefined,
       sku: p.sku ?? undefined, stock: p.stock, sort_order: products.length,
       detail_link: p.detail_link ?? undefined,
@@ -435,11 +442,35 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       use_default_shipping: p.use_default_shipping ?? true,
       shipping_fee: p.shipping_fee ?? null,
       shipping_type: p.shipping_type ?? 'default',
+      is_b2b_active: p.is_b2b_active ?? false,
       is_trial_available: p.is_trial_available ?? false,
     });
     refresh();
   }
   async function handleToggleActive(p: Product) { await updateProduct(p.id, { is_active: !p.is_active }); refresh(); }
+  async function handleToggleB2BActive(p: Product) { await updateProduct(p.id, { is_b2b_active: !(p.is_b2b_active ?? false) }); refresh(); }
+  async function handleViewLicense(path: string) {
+    const url = await createB2BLicenseUrl(path);
+    if (url) window.open(url, '_blank');
+    else alert('사업자등록증을 불러올 수 없습니다.');
+  }
+  async function handleReviewB2BApplication(appId: string, userId: string, status: 'approved' | 'rejected', companyName: string) {
+    if (status === 'approved') {
+      if (!confirm(`'${companyName}' 사업자몰 입점을 승인하시겠습니까?`)) return;
+    } else {
+      const reason = prompt('거절 사유를 입력해 주세요 (선택):') ?? '';
+      await reviewB2BApplication(appId, userId, 'rejected', companyName, reason.trim() || undefined);
+      refresh();
+      return;
+    }
+    await reviewB2BApplication(appId, userId, 'approved', companyName);
+    refresh();
+  }
+  async function handleRevokeB2B(userId: string, companyName: string) {
+    if (!confirm(`'${companyName}' 의 사업자몰 이용 권한을 해제하시겠습니까?`)) return;
+    await revokeB2BAccess(userId);
+    refresh();
+  }
   async function handleBatchTrialToggle(enable: boolean) {
     const ids = [...productSelectedIds];
     if (ids.length === 0) return;
@@ -847,7 +878,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     setReviewF(emptyReviewForm);
   }
 
-  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
+  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 입점승인'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
 
   return (
     <div className="space-y-6">
@@ -1304,6 +1335,10 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                 <Field label="SKU"><input value={pf.sku} onChange={e => setPf({ ...pf, sku: e.target.value })} placeholder="SKU-001" className="input-field" /></Field>
                 <Field label="정상가 (원)"><input required type="number" value={pf.original_price} onChange={e => setPf({ ...pf, original_price: e.target.value })} placeholder="89000" className="input-field" /></Field>
                 <Field label="회원가 (원)"><input required type="number" value={pf.club_price} onChange={e => setPf({ ...pf, club_price: e.target.value })} placeholder="69000" className="input-field" /></Field>
+                <Field label="B2B 판매가 (원)"><input type="number" value={pf.b2b_price} onChange={e => setPf({ ...pf, b2b_price: e.target.value })} placeholder="비워두면 회원가와 동일" className="input-field" /></Field>
+                <div className="md:col-span-2">
+                  <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={pf.is_b2b_active} onChange={e => setPf({ ...pf, is_b2b_active: e.target.checked })} className="h-4 w-4 rounded border-navy-700" /> B2B 사업자몰 판매 (승인된 사업자에게만 노출)</label>
+                </div>
                 <div className="md:col-span-2"><Field label="상품 설명"><textarea value={pf.description} onChange={e => setPf({ ...pf, description: e.target.value })} rows={3} className="input-field resize-none" /></Field></div>
                 <div className="md:col-span-2">
                   <ImageUpload label="대표 이미지" value={pf.image_url} onChange={(url) => setPf({ ...pf, image_url: url })} />
@@ -1467,6 +1502,119 @@ export default function AdminDashboard({ profile, products, categories, orders, 
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {/* ── B2B 상품관리 ── */}
+      {tab === 'b2b_products' && (
+        <div className="space-y-4">
+          <div className="rounded-lg border border-cyan/30 bg-cyan/5 px-4 py-3 text-xs text-slate-600">
+            B2B 사업자몰에 노출되는 상품을 관리합니다. 승인된 사업자 회원만 사업자몰에 접근할 수 있으며, B2B 판매가가 없는 상품은 회원가와 동일한 가격으로 판매됩니다.
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 상품 관리 <span className="ml-1 text-xs font-normal text-slate-500">({products.filter(p => p.is_b2b_active).length}개)</span></h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="상품명, SKU, 카테고리 검색..."
+                  className="input-field h-9 w-56 pl-9 text-sm"
+                />
+              </div>
+              <button onClick={openCreateProduct} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {filteredProducts.filter(p => p.is_b2b_active).map((p) => {
+              const b2bPrice = p.b2b_price ?? p.club_price;
+              const b2bDiscount = calcDiscountRate(p.original_price, b2bPrice);
+              return (
+                <div key={p.id} className="card-surface flex flex-wrap items-start justify-between gap-3 p-4">
+                  <div className="flex items-start gap-3">
+                    {p.image_url ? <img src={p.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <div className="grid h-12 w-12 place-items-center rounded-lg bg-navy-800"><Package className="h-5 w-5 text-slate-600" /></div>}
+                    <div>
+                      <h3 className="font-gothic text-base font-semibold text-slate-800">{p.name}</h3>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                        <span>B2B가 {formatKRW(b2bPrice)}</span>
+                        {b2bDiscount > 0 && <span className="text-red-400">{b2bDiscount}%</span>}
+                        <span className="text-slate-600">회원가 {formatKRW(p.club_price)}</span>
+                        <span>재고 {p.stock}</span>
+                        {!p.is_active && <span className="text-red-400">멤버쉽몰 판매 중단</span>}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <IconBtn onClick={() => openEditProduct(p)} title="수정" icon={Edit2} hover="hover:border-cyan hover:text-cyan" />
+                    <IconBtn onClick={() => handleCopyProduct(p)} title="복사" icon={Copy} hover="hover:border-cyan hover:text-cyan" />
+                    <IconBtn onClick={() => handleDeleteProduct(p)} title="삭제" icon={Trash2} hover="hover:border-red-500 hover:text-red-400" />
+                  </div>
+                </div>
+              );
+            })}
+            {filteredProducts.filter(p => p.is_b2b_active).length === 0 && (
+              <div className="card-surface grid place-items-center py-16 text-center">
+                <Package className="mb-3 h-10 w-10 text-slate-700" />
+                <p className="text-sm text-slate-500">B2B 사업자몰에 노출 중인 상품이 없습니다.</p>
+                <p className="mt-1 text-xs text-slate-600">상품 수정 화면에서 "B2B 사업자몰 판매"를 체크하면 사업자몰에 노출됩니다.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ── B2B 입점승인 ── */}
+      {tab === 'b2b_applications' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 입점 승인 <span className="ml-1 text-xs font-normal text-slate-500">({b2bApplications.filter(a => a.status === 'pending').length}건 대기)</span></h2>
+          </div>
+          {b2bApplications.length === 0 ? (
+            <div className="card-surface grid place-items-center py-16 text-center">
+              <Building2 className="mb-3 h-10 w-10 text-slate-700" />
+              <p className="text-sm text-slate-500">B2B 입점 신청이 없습니다.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {b2bApplications.map(app => {
+                const sc = b2bAppStatusConfig[app.status] ?? b2bAppStatusConfig.pending;
+                const applicant = profiles.find(p => p.id === app.user_id);
+                return (
+                  <div key={app.id} className="card-surface flex flex-wrap items-start justify-between gap-3 p-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-gothic text-base font-semibold text-slate-800">{app.company_name}</h3>
+                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${sc.cls}`}>{sc.label}</span>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                        <span>신청자: {applicant?.full_name ?? '알 수 없음'}{applicant?.email ? ` (${applicant.email})` : ''}</span>
+                        {app.business_number && <span>사업자등록번호: {app.business_number}</span>}
+                        {app.representative_name && <span>대표자: {app.representative_name}</span>}
+                        <span className="flex items-center gap-1"><Calendar className="h-3 w-3" /> {formatDateTime(app.created_at)}</span>
+                      </div>
+                      {app.reject_reason && app.status === 'rejected' && <div className="mt-1 text-xs text-red-400">거절 사유: {app.reject_reason}</div>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button onClick={() => handleViewLicense(app.license_path)} className="btn-ghost px-3 py-1.5 text-xs">사업자등록증 보기</button>
+                      {app.status === 'pending' && (<>
+                        <button onClick={() => handleReviewB2BApplication(app.id, app.user_id, 'approved', app.company_name)} disabled={busy} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5" /> 승인</button>
+                        <button onClick={() => handleReviewB2BApplication(app.id, app.user_id, 'rejected', app.company_name)} disabled={busy} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400 hover:border-red-500"><XCircle className="mr-1 inline h-3.5 w-3.5" /> 거절</button>
+                      </>)}
+                      {app.status === 'approved' && (
+                        <button onClick={() => handleRevokeB2B(app.user_id, app.company_name)} disabled={busy} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400 hover:border-red-500"><Power className="mr-1 inline h-3.5 w-3.5" /> 권한 해제</button>
+                      )}
+                      {app.status === 'rejected' && (
+                        <button onClick={() => handleReviewB2BApplication(app.id, app.user_id, 'approved', app.company_name)} disabled={busy} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="mr-1 inline h-3.5 w-3.5" /> 승인으로 변경</button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 

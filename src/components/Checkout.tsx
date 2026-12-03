@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
   ArrowLeft, Check, MapPin, User, Phone, Home, CreditCard, AlertCircle, Truck, Loader2, Package, Receipt,
 } from 'lucide-react';
-import { CartItemWithProduct, Address, Setting, Product, SelectedOption, TrialApplication } from '../lib/types';
+import { CartItemWithProduct, Address, Setting, Product, SelectedOption, TrialApplication, ShopChannel } from '../lib/types';
 import { formatKRW, formatPhoneNumber } from '../lib/format';
 import { clearCart, createOrder, getSettingValue, updateOrderStatus, getMyPendingCardOrders, confirmOrderPayment, cancelStalePendingOrder } from '../lib/data';
 import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
@@ -15,6 +15,7 @@ interface Props {
   addresses: Address[];
   userId: string;
   settings: Setting[];
+  channel: ShopChannel;
   onBack: () => void;
   onComplete: () => void;
 }
@@ -30,7 +31,7 @@ function isValidPhoneNumber(phone: string): boolean {
   return /^(?:02-\d{3,4}-\d{4}|0(?:1[016789]|[3-6]\d|70)-\d{3,4}-\d{4})$/.test(phone);
 }
 
-export default function Checkout({ cartItems, buyNowItem, addresses, userId, settings, onBack, onComplete }: Props) {
+export default function Checkout({ cartItems, buyNowItem, addresses, userId, settings, channel = 'member', onBack, onComplete }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [manualOrder, setManualOrder] = useState<{ id: string; totalAmount: number } | null>(null);
@@ -67,7 +68,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
         if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
         const result = await confirmOrderPayment(latest.id, latest.portone_payment_id);
         if (result.ok) {
-          await clearCart(userId);
+          await clearCart(userId, channel);
           onComplete();
           return;
         }
@@ -92,13 +93,16 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
   }, [userId]);
 
   const isBuyNow = !!buyNowItem;
+  // B2B몰에서는 B2B 판매가(b2b_price) 기준으로 계산
+  const priceOf = (product: Product | null | undefined) =>
+    product ? (channel === 'b2b' ? (product.b2b_price ?? product.club_price) : product.club_price) : 0;
   const checkoutItems: CartItemWithProduct[] = isBuyNow && buyNowItem
-    ? [{ id: 'buynow', user_id: userId, product_id: buyNowItem.product.id, quantity: buyNowItem.quantity, selected_options: buyNowItem.selected_options ?? null, created_at: '', product: buyNowItem.product }]
+    ? [{ id: 'buynow', user_id: userId, product_id: buyNowItem.product.id, quantity: buyNowItem.quantity, selected_options: buyNowItem.selected_options ?? null, channel, created_at: '', product: buyNowItem.product }]
     : cartItems;
 
   const totalAmount = checkoutItems.reduce(
     (sum, item) => {
-      const base = item.product?.club_price ?? 0;
+      const base = priceOf(item.product);
       const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
       return sum + (base + optionAdd) * item.quantity;
     },
@@ -193,7 +197,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
         const order = await createOrder(
           userId,
           checkoutItems,
-          { ...shippingData, payment_method: 'card', portone_payment_id: paymentId, combined_shipping: combinedShipping, trial_application_id: combinedShipping ? selectedTrialId : null },
+          { ...shippingData, payment_method: 'card', portone_payment_id: paymentId, combined_shipping: combinedShipping, trial_application_id: combinedShipping ? selectedTrialId : null, channel },
           0,
           true,
           shippingFee,
@@ -253,7 +257,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
         }
         if (verified) {
           await updateOrderStatus(order.id, 'paid');
-          await clearCart(userId);
+          await clearCart(userId, channel);
           onComplete();
           return;
         }
@@ -262,7 +266,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
         // Mark as paid optimistically so the user doesn't see a false failure.
         if (response && !response.code) {
           await updateOrderStatus(order.id, 'paid');
-          await clearCart(userId);
+          await clearCart(userId, channel);
           onComplete();
           return;
         }
@@ -276,6 +280,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
           payment_method: paymentMethod,
           combined_shipping: combinedShipping,
           trial_application_id: combinedShipping ? selectedTrialId : null,
+          channel,
           cash_receipt_requested: paymentMethod === 'manual' && cashReceipt.requested,
           cash_receipt_type: paymentMethod === 'manual' && cashReceipt.requested ? cashReceipt.type : null,
           cash_receipt_number: paymentMethod === 'manual' && cashReceipt.requested ? cashReceipt.number : null,
@@ -283,6 +288,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
         if (order) {
           if (paymentMethod === 'card') {
             await updateOrderStatus(order.id, 'paid');
+            await clearCart(userId, channel);
             onComplete();
           } else {
             setManualOrder({ id: order.id, totalAmount: order.total_amount });
@@ -698,7 +704,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
             <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
               {checkoutItems.map((item) => {
                 const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
-                const unitPrice = (item.product?.club_price ?? 0) + optionAdd;
+                const unitPrice = priceOf(item.product) + optionAdd;
                 return (
                 <div key={item.id} className="space-y-0.5">
                   <div className="flex items-center justify-between text-sm">

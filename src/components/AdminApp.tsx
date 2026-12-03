@@ -4,6 +4,7 @@ import { AdminAuthProvider, useAdminAuth } from '../lib/adminAuth';
 import {
   useAdminProducts, useAdminCategories, useAdminOrders, useAdminOrderItems, useAdminProfiles,
   useAdminPosts, useAdminPlans, useAdminSettings, useAdminInquiries, useAdminReviews, useAdminTrialApplications,
+  useAdminB2BApplications,
 } from '../lib/adminData';
 import AdminDashboard from './AdminDashboard';
 import AdminLogin from './AdminLogin';
@@ -22,6 +23,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
   const inquiriesHook = useAdminInquiries(!!profile);
   const reviewsHook = useAdminReviews(!!profile);
   const trialsHook = useAdminTrialApplications(!!profile);
+  const b2bHook = useAdminB2BApplications(!!profile);
 
   const refreshAll = useCallback(() => {
     productsHook.refresh();
@@ -35,7 +37,8 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
     inquiriesHook.refresh();
     reviewsHook.refresh();
     trialsHook.refresh();
-  }, [productsHook, categoriesHook, ordersHook, orderItemsHook, profilesHook, postsHook, plansHook, settingsHook, inquiriesHook, reviewsHook, trialsHook]);
+    b2bHook.refresh();
+  }, [productsHook, categoriesHook, ordersHook, orderItemsHook, profilesHook, postsHook, plansHook, settingsHook, inquiriesHook, reviewsHook, trialsHook, b2bHook]);
 
   if (loading) {
     return (
@@ -90,6 +93,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
           inquiries={inquiriesHook.items}
           reviews={reviewsHook.items}
           trials={trialsHook.items}
+          b2bApplications={b2bHook.items}
           refresh={refreshAll}
         />
       </main>

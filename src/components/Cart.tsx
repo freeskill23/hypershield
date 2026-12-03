@@ -2,23 +2,28 @@ import { useState } from 'react';
 import {
   ArrowLeft, ShoppingCart, Minus, Plus, Trash2, Package, ArrowRight, Check,
 } from 'lucide-react';
-import { CartItemWithProduct } from '../lib/types';
+import { CartItemWithProduct, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
 import { updateCartQuantity, removeFromCart } from '../lib/data';
 
 interface Props {
   cartItems: CartItemWithProduct[];
+  channel: ShopChannel;
   onBack: () => void;
   onCheckout: () => void;
   onRefresh: () => void;
 }
 
-export default function Cart({ cartItems, onBack, onCheckout, onRefresh }: Props) {
+export default function Cart({ cartItems, channel, onBack, onCheckout, onRefresh }: Props) {
   const [busy, setBusy] = useState(false);
+
+  // B2B몰에서는 B2B 판매가(b2b_price) 기준으로 계산
+  const priceOf = (product: NonNullable<CartItemWithProduct['product']>) =>
+    channel === 'b2b' ? (product.b2b_price ?? product.club_price) : product.club_price;
 
   const totalAmount = cartItems.reduce(
     (sum, item) => {
-      const base = item.product?.club_price ?? 0;
+      const base = item.product ? priceOf(item.product) : 0;
       const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
       return sum + (base + optionAdd) * item.quantity;
     },
@@ -71,7 +76,8 @@ export default function Cart({ cartItems, onBack, onCheckout, onRefresh }: Props
             {cartItems.map((item) => {
               const product = item.product;
               if (!product) return null;
-              const discount = calcDiscountRate(product.original_price, product.club_price);
+              const base = priceOf(product);
+              const discount = calcDiscountRate(product.original_price, base);
               return (
                 <div key={item.id} className="card-surface p-4">
                   <div className="flex gap-4">
@@ -97,7 +103,7 @@ export default function Cart({ cartItems, onBack, onCheckout, onRefresh }: Props
                       )}
                       <div className="mt-1 flex items-baseline gap-2">
                         <span className="font-gothic text-base font-bold text-cyan">
-                          {formatKRW((product.club_price + (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0)))}
+                          {formatKRW(base + (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0))}
                         </span>
                         {discount > 0 && (
                           <span className="text-xs text-slate-500 line-through">
@@ -134,7 +140,7 @@ export default function Cart({ cartItems, onBack, onCheckout, onRefresh }: Props
                     </div>
                     <div className="text-right">
                       <div className="font-gothic text-base font-bold text-slate-800">
-                        {formatKRW((product.club_price + (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0)) * item.quantity)}
+                        {formatKRW((base + (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0)) * item.quantity)}
                       </div>
                     </div>
                   </div>

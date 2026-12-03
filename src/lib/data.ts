@@ -3,6 +3,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 import {
   Profile, SubscriptionPlan, Category, Product, CartItemWithProduct,
   Order, OrderItem, Address, Post, Setting, SelectedOption, Inquiry, Review, TrialApplication, TrialEligibility, BillingPeriod,
+  ShopChannel, B2BApplication, B2BApplicationStatus,
 } from './types';
 
 // ============================================================
@@ -139,7 +140,7 @@ export async function updateSetting(key: string, value: string) {
   if (error) console.error('update setting error', error);
 }
 
-export function useCart(userId: string | undefined) {
+export function useCart(userId: string | undefined, channel: ShopChannel = 'member') {
   const [items, setItems] = useState<CartItemWithProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -155,6 +156,7 @@ export function useCart(userId: string | undefined) {
         .from('cart_items')
         .select('*, product:products(*)')
         .eq('user_id', userId)
+        .eq('channel', channel)
         .order('created_at', { ascending: false });
       if (error) throw error;
       setItems((data as CartItemWithProduct[]) ?? []);
@@ -164,7 +166,7 @@ export function useCart(userId: string | undefined) {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, channel]);
 
   useEffect(() => {
     refresh();
@@ -221,7 +223,12 @@ function optionsMatch(a: SelectedOption[] | null, b: SelectedOption[] | null): b
   return true;
 }
 
-export async function addToCart(productId: string, quantity: number = 1, selectedOptions?: SelectedOption[]) {
+export async function addToCart(
+  productId: string,
+  quantity: number = 1,
+  selectedOptions?: SelectedOption[],
+  channel: ShopChannel = 'member',
+) {
   if (!isSupabaseConfigured || !supabase) throw new Error('장바구니 서비스를 사용할 수 없습니다.');
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError || !userData.user) throw new Error('로그인이 필요합니다.');
@@ -231,7 +238,8 @@ export async function addToCart(productId: string, quantity: number = 1, selecte
     .from('cart_items')
     .select('id, quantity, selected_options')
     .eq('user_id', userData.user.id)
-    .eq('product_id', productId);
+    .eq('product_id', productId)
+    .eq('channel', channel);
   if (existingError) throw existingError;
 
   const match = (existingItems as any[])?.find((item) => {
@@ -244,7 +252,8 @@ export async function addToCart(productId: string, quantity: number = 1, selecte
       .from('cart_items')
       .update({ quantity: match.quantity + quantity })
       .eq('id', match.id)
-      .eq('user_id', userData.user.id);
+      .eq('user_id', userData.user.id)
+      .eq('channel', channel);
     if (error) throw error;
     return;
   }
@@ -254,6 +263,7 @@ export async function addToCart(productId: string, quantity: number = 1, selecte
     product_id: productId,
     quantity,
     selected_options: optionsJson,
+    channel,
   });
   if (error) throw error;
 }
@@ -272,9 +282,79 @@ export async function removeFromCart(cartItemId: string) {
   await supabase.from('cart_items').delete().eq('id', cartItemId);
 }
 
-export async function clearCart(userId: string) {
+export async function clearCart(userId: string, channel: ShopChannel = 'member') {
   if (!isSupabaseConfigured || !supabase) return;
-  await supabase.from('cart_items').delete().eq('user_id', userId);
+  await supabase.from('cart_items').delete().eq('user_id', userId).eq('channel', channel);
+}
+
+// ============================================================
+// B2B applications
+// ============================================================
+
+export function useMyB2BApplication(userId: string | undefined) {
+  const [application, setApplication] = useState<B2BApplication | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    if (!userId || !isSupabaseConfigured || !supabase) {
+      setApplication(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('b2b_applications')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      setApplication((data as B2BApplication[])?.[0] ?? null);
+    } catch (e) {
+      console.error('b2b application load error', e);
+      setApplication(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { application, loading, refresh };
+}
+
+export async function submitB2BApplication(input: {
+  companyName: string;
+  businessNumber?: string;
+  representativeName?: string;
+  licensePath: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured || !supabase) return { ok: false, error: '서비스를 사용할 수 없습니다.' };
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError || !userData.user) return { ok: false, error: '로그인이 필요합니다.' };
+
+  const { error: insertError } = await supabase.from('b2b_applications').insert({
+    company_name: input.companyName,
+    business_number: input.businessNumber || null,
+    representative_name: input.representativeName || null,
+    license_path: input.licensePath,
+  });
+  if (insertError) {
+    console.error('b2b application insert error', insertError);
+    return { ok: false, error: '신청 접수에 실패했습니다. 잠시 후 다시 시도해 주세요.' };
+  }
+
+  const { error: profileError } = await supabase
+    .from('profiles')
+    .update({ b2b_status: 'requested', b2b_company_name: input.companyName })
+    .eq('id', userData.user.id);
+  if (profileError) {
+    console.error('b2b profile update error', profileError);
+  }
+  return { ok: true };
 }
 
 // ============================================================
@@ -294,6 +374,7 @@ export async function createOrder(
     portone_payment_id?: string;
     combined_shipping?: boolean;
     trial_application_id?: string | null;
+    channel?: ShopChannel;
     cash_receipt_requested?: boolean;
     cash_receipt_type?: 'personal' | 'business' | null;
     cash_receipt_number?: string | null;
@@ -329,6 +410,7 @@ export async function createOrder(
       points_earned: Math.floor(itemsTotal / 100),
       combined_shipping: shipping.combined_shipping ?? false,
       trial_application_id: shipping.trial_application_id ?? null,
+      channel: shipping.channel ?? 'member',
       cash_receipt_requested: shipping.cash_receipt_requested ?? false,
       cash_receipt_type: shipping.cash_receipt_type ?? null,
       cash_receipt_number: shipping.cash_receipt_number ?? null,

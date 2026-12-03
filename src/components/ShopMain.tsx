@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw } from 'lucide-react';
-import { Product, Category, BillingPeriod } from '../lib/types';
+import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2, ShoppingBag } from 'lucide-react';
+import { Product, Category, BillingPeriod, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   userTier: string | null;
   hasActiveSubscription: boolean;
   billingPeriod: BillingPeriod | null;
+  channel: ShopChannel;
+  onSwitchChannel: (c: ShopChannel) => void;
   onSelectProduct: (id: string) => void;
   onSelectCategory: (categoryId: string | null) => void;
   selectedCategoryId: string | null;
@@ -23,6 +25,8 @@ export default function ShopMain({
   userTier,
   hasActiveSubscription,
   billingPeriod,
+  channel,
+  onSwitchChannel,
   onSelectProduct,
   onSelectCategory,
   selectedCategoryId,
@@ -32,6 +36,15 @@ export default function ShopMain({
 }: Props) {
   const [search, setSearch] = useState('');
 
+  // B2B몰에서는 B2B 판매 중인 상품만, 멤버쉽몰에서는 기존 상품 표시
+  const channelProducts = useMemo(() => {
+    if (channel === 'b2b') return products.filter((p) => p.is_b2b_active);
+    return products;
+  }, [products, channel]);
+
+  // B2B몰에서는 B2B 판매가(b2b_price)를 판매가로 사용
+  const sellPrice = (p: Product) => channel === 'b2b' ? (p.b2b_price ?? p.club_price) : p.club_price;
+
   const visibleCategories = useMemo(() => {
     return categories.filter(cat => {
       if (!cat.visible_grades || cat.visible_grades.length === 0) return true;
@@ -40,7 +53,7 @@ export default function ShopMain({
   }, [categories, userTier]);
 
   const filtered = useMemo(() => {
-    let list = products.filter((p) => p.is_active);
+    let list = channelProducts.filter((p) => p.is_active);
     if (selectedCategoryId) {
       list = list.filter((p) => {
         const catIds = p.category_ids && p.category_ids.length > 0 ? p.category_ids : (p.category_id ? [p.category_id] : []);
@@ -54,7 +67,7 @@ export default function ShopMain({
       );
     }
     return list;
-  }, [products, selectedCategoryId, search, visibleCategories]);
+  }, [channelProducts, selectedCategoryId, search, visibleCategories]);
 
   // Reset selected category if it becomes invisible
   useEffect(() => {
@@ -67,6 +80,25 @@ export default function ShopMain({
     <div className="space-y-6">
       {/* Dual banner: board + trials */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <button
+          onClick={() => onSwitchChannel(channel === 'b2b' ? 'member' : 'b2b')}
+          className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-cyan/40 md:p-6"
+        >
+          <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-cyan/10 blur-3xl" />
+          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-cyan/10 text-cyan transition group-hover:bg-cyan/20">
+            {channel === 'b2b' ? <ShoppingBag className="h-6 w-6" /> : <Building2 className="h-6 w-6" />}
+          </div>
+          <div className="relative flex-1">
+            <h2 className="font-gothic text-lg font-bold text-slate-800">
+              {channel === 'b2b' ? '멤버쉽몰로 전환' : '사업자몰로 전환'}
+            </h2>
+            <p className="mt-0.5 text-sm text-slate-400">
+              {channel === 'b2b' ? '멤버쉽 회원 전용 쇼핑몰' : '사업자등록증 승인 후 이용하는 B2B 전용몰'}
+            </p>
+          </div>
+          <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-cyan" />
+        </button>
+
         <button
           onClick={onGoBoard}
           className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-cyan/40 md:p-6"
@@ -177,7 +209,8 @@ export default function ShopMain({
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {filtered.map((product) => {
-            const discount = calcDiscountRate(product.original_price, product.club_price);
+            const price = sellPrice(product);
+            const discount = calcDiscountRate(product.original_price, price);
             return (
               <button
                 key={product.id}
@@ -206,12 +239,12 @@ export default function ShopMain({
                   <h3 className="line-clamp-2 text-sm font-medium text-slate-800 transition group-hover:text-cyan">
                     {product.name}
                   </h3>
-                  {hasActiveSubscription ? (
+                  {hasActiveSubscription || channel === 'b2b' ? (
                     <div className="mt-2 flex items-baseline gap-1.5">
                       <span className="font-gothic text-base font-bold text-cyan">
-                        {formatKRW(product.club_price)}
+                        {formatKRW(price)}
                       </span>
-                      {product.original_price > product.club_price && (
+                      {product.original_price > price && (
                         <span className="text-xs text-slate-500 line-through">
                           {formatKRW(product.original_price)}
                         </span>

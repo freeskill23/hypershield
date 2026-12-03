@@ -8,6 +8,10 @@ export type SubscriptionStatus = 'none' | 'active' | 'past_due' | 'cancelled' | 
 
 export type BillingPeriod = 'monthly' | 'annual';
 
+export type ShopChannel = 'member' | 'b2b';
+
+export type B2BStatus = 'none' | 'requested' | 'approved' | 'rejected';
+
 export interface Profile {
   id: string;
   email: string;
@@ -23,6 +27,9 @@ export interface Profile {
   subscription_expires_at: string | null;
   subscription_started_at: string | null;
   subscription_billing_period: BillingPeriod | null;
+  b2b_status: B2BStatus;
+  b2b_company_name: string | null;
+  b2b_approved_at: string | null;
   my_referral_code: string | null;
   referred_by_code: string | null;
   points: number;
@@ -83,6 +90,8 @@ export interface Product {
   use_default_shipping: boolean;
   shipping_fee: number | null;
   shipping_type: string;
+  b2b_price: number | null;
+  is_b2b_active: boolean;
   created_at: string;
 }
 
@@ -98,6 +107,7 @@ export interface CartItem {
   product_id: string;
   quantity: number;
   selected_options: SelectedOption[] | null;
+  channel: ShopChannel;
   created_at: string;
 }
 
@@ -135,6 +145,7 @@ export interface Order {
   cancelled_at: string | null;
   combined_shipping: boolean;
   trial_application_id: string | null;
+  channel: ShopChannel;
   cash_receipt_requested: boolean;
   cash_receipt_type: 'personal' | 'business' | null;
   cash_receipt_number: string | null;
@@ -235,6 +246,21 @@ export interface TrialApplication {
   completed_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type B2BApplicationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface B2BApplication {
+  id: string;
+  user_id: string;
+  company_name: string;
+  business_number: string | null;
+  representative_name: string | null;
+  license_path: string;
+  status: B2BApplicationStatus;
+  reject_reason: string | null;
+  reviewed_at: string | null;
+  created_at: string;
 }
 
 export interface TrialEligibility {

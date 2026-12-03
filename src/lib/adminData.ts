@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { adminSupabase, isAdminSupabaseConfigured } from './adminSupabase';
 import {
   Profile, SubscriptionPlan, Category, Product, ProductOption, Order, OrderItem, Post, Setting, Inquiry, Review, TrialApplication,
+  B2BApplication, B2BApplicationStatus,
 } from './types';
 
 function useAdminCollection<T>(
@@ -125,19 +126,22 @@ export async function updateSetting(key: string, value: string) {
 
 export async function createProduct(input: {
   name: string; category: string; category_id?: string | null; category_ids?: string[] | null;
-  original_price: number; club_price: number; description?: string;
+  original_price: number; club_price: number; b2b_price?: number | null; description?: string;
   image_url?: string | null; sub_images?: string[] | null; detail_images?: string[] | null;
   sku?: string | null; stock?: number; sort_order?: number;
   detail_link?: string | null; options?: ProductOption[] | null;
   youtube_urls?: string[] | null;
   use_default_shipping?: boolean; shipping_fee?: number | null; shipping_type?: string;
   is_trial_available?: boolean;
+  is_b2b_active?: boolean;
 }): Promise<Product | null> {
   if (!isAdminSupabaseConfigured || !adminSupabase) return null;
   const { data, error } = await adminSupabase.from('products').insert({
     name: input.name, category: input.category, category_id: input.category_id ?? null,
     category_ids: input.category_ids ?? null,
     original_price: input.original_price, club_price: input.club_price,
+    b2b_price: input.b2b_price ?? null,
+    is_b2b_active: input.is_b2b_active ?? false,
     description: input.description || null, image_url: input.image_url ?? null,
     sub_images: input.sub_images ?? null, detail_images: input.detail_images ?? null,
     sku: input.sku ?? null, stock: input.stock ?? 100, sort_order: input.sort_order ?? 0, is_active: true,
@@ -157,6 +161,51 @@ export async function updateProduct(id: string, patch: Partial<Product>) {
   if (!isAdminSupabaseConfigured || !adminSupabase) return;
   const { error } = await adminSupabase.from('products').update(patch).eq('id', id);
   if (error) console.error('update product error', error);
+}
+
+// ============================================================
+// B2B applications (입점 승인 관리)
+// ============================================================
+
+export function useAdminB2BApplications(enabled: boolean = true) {
+  return useAdminCollection<B2BApplication>('b2b_applications', { column: 'created_at', ascending: false }, enabled);
+}
+
+export async function reviewB2BApplication(
+  applicationId: string,
+  userId: string,
+  status: B2BApplicationStatus,
+  companyName: string,
+  rejectReason?: string,
+) {
+  if (!isAdminSupabaseConfigured || !adminSupabase) return;
+  const now = new Date().toISOString();
+  const { error: appError } = await adminSupabase
+    .from('b2b_applications')
+    .update({ status, reject_reason: rejectReason ?? null, reviewed_at: now })
+    .eq('id', applicationId);
+  if (appError) throw new Error(`B2B 신청 처리 실패: ${appError.message}`);
+  const { error: profileError } = await adminSupabase
+    .from('profiles')
+    .update({
+      b2b_status: status === 'approved' ? 'approved' : 'rejected',
+      ...(status === 'approved' ? { b2b_approved_at: now, b2b_company_name: companyName } : {}),
+    })
+    .eq('id', userId);
+  if (profileError) throw new Error(`회원 B2B 상태 변경 실패: ${profileError.message}`);
+}
+
+export async function revokeB2BAccess(userId: string) {
+  if (!isAdminSupabaseConfigured || !adminSupabase) return;
+  const { error } = await adminSupabase.from('profiles').update({ b2b_status: 'none' }).eq('id', userId);
+  if (error) throw new Error(`B2B 권한 해제 실패: ${error.message}`);
+}
+
+export async function createB2BLicenseUrl(path: string): Promise<string | null> {
+  if (!isAdminSupabaseConfigured || !adminSupabase) return null;
+  const { data, error } = await adminSupabase.storage.from('b2b-documents').createSignedUrl(path, 300);
+  if (error || !data) return null;
+  return data.signedUrl;
 }
 
 export async function deleteProduct(id: string) {

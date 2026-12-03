@@ -1,14 +1,15 @@
-import { Megaphone, TrendingDown, Sparkles, Shield, ArrowRight, Eye, Users, Flame, Ban } from 'lucide-react';
+import { Megaphone, TrendingDown, Gift, Shield, ArrowRight, Eye, Users, Flame, Ban } from 'lucide-react';
 import { usePosts, useSettings, getSettingValue } from '../lib/data';
 import { formatDate } from '../lib/format';
 
 interface Props {
   onEnter: () => void;
+  onEnterB2B: () => void;
   onViewBoard: () => void;
   onViewPost: (postId: string) => void;
 }
 
-export default function LandingPage({ onEnter, onViewBoard, onViewPost }: Props) {
+export default function LandingPage({ onEnter, onEnterB2B, onViewBoard, onViewPost }: Props) {
   const { items: posts } = usePosts(true);
   const { items: settings } = useSettings(true);
 
@@ -49,14 +50,14 @@ export default function LandingPage({ onEnter, onViewBoard, onViewPost }: Props)
           {/* Main title */}
           <h1 className="text-center font-gothic text-2xl font-bold leading-tight text-slate-800 md:text-5xl">
             <span className="block whitespace-nowrap md:inline">제품에 광고비와 마진을 뺐습니다.</span>{' '}
-            <span className="block whitespace-nowrap text-cyan md:inline">멤버쉽 회원은 기본 50% 할인 혜택</span>
+            <span className="block whitespace-nowrap text-cyan md:inline">멤버쉽 회원은 최대 할인 · 최저가 보장</span>
           </h1>
 
           {/* Description */}
           <p className="mx-auto mt-6 max-w-2xl text-center text-base leading-relaxed text-slate-400 md:text-lg">
             하이퍼쉴드는 제품가격에서 불필요하게 높은 광고비를 빼고 더 저렴한 판매가로 공급하기 위해 멤버쉽몰을 운영하게 되었습니다.
             <br />
-            멤버쉽몰은 회원제 구독몰로 기존 판매가 대비 최소 50% 이상 저렴하게 구매할 수 있습니다.
+            멤버쉽몰은 회원제 구독몰로 최저가를 보장하며, 매월 한 번 무료 체험상품을 증정합니다.
           </p>
 
           {/* Early bird recruitment */}
@@ -96,11 +97,16 @@ export default function LandingPage({ onEnter, onViewBoard, onViewPost }: Props)
           </div>
 
           {/* CTA buttons */}
-          <div className="mt-10 flex flex-wrap justify-center gap-3">
-            <button onClick={onEnter} className="btn-primary px-6 py-3 text-base">
-              입장하기 <ArrowRight className="h-5 w-5" />
-            </button>
-            <button onClick={onViewBoard} className="btn-ghost px-6 py-3 text-base">
+          <div className="mt-10 flex flex-col items-center gap-3">
+            <div className="flex flex-wrap justify-center gap-3">
+              <button onClick={onEnter} className="btn-primary px-6 py-3 text-base">
+                멤버쉽몰 입장 <ArrowRight className="h-5 w-5" />
+              </button>
+              <button onClick={onEnterB2B} className="btn-ghost px-6 py-3 text-base">
+                사업자몰 입장 <ArrowRight className="h-5 w-5" />
+              </button>
+            </div>
+            <button onClick={onViewBoard} className="text-sm text-slate-500 transition hover:text-slate-700">
               하이퍼쉴드의 생각
             </button>
           </div>
@@ -114,19 +120,19 @@ export default function LandingPage({ onEnter, onViewBoard, onViewPost }: Props)
             <div className="mb-4 inline-grid h-12 w-12 place-items-center rounded-xl bg-cyan/10">
               <TrendingDown className="h-6 w-6 text-cyan" />
             </div>
-            <h3 className="font-gothic text-lg font-semibold text-slate-800">최소 50% 할인</h3>
+            <h3 className="font-gothic text-lg font-semibold text-slate-800">최대 할인 · 최저가 보장</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              제품가격에 높은 광고비를 빼고, 그 비용을 멤버쉽 혜택에 반영합니다. 회원제 구독으로 기존 판매가 대비 최소 50% 이상 저렴하게 구매할 수 있습니다.
+              제품가격에 높은 광고비를 빼고, 그 비용을 멤버쉽 혜택에 반영합니다. 멤버쉽 회원에게 최대 할인과 최저가를 보장합니다.
             </p>
           </div>
 
           <div className="card-surface p-6">
             <div className="mb-4 inline-grid h-12 w-12 place-items-center rounded-xl bg-gold/10">
-              <Sparkles className="h-6 w-6 text-gold" />
+              <Gift className="h-6 w-6 text-gold" />
             </div>
-            <h3 className="font-gothic text-lg font-semibold text-slate-800">연회원구독혜택</h3>
+            <h3 className="font-gothic text-lg font-semibold text-slate-800">매월 무료 체험상품</h3>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              연회원 구독시 1년에 12번 무료 체험 신청이 가능합니다.
+              1개월에 한 번, 무료 체험상품을 증정합니다. 연회원 구독 시 매월 체험 신청 혜택이 열립니다.
             </p>
           </div>
 
@@ -218,7 +224,7 @@ export default function LandingPage({ onEnter, onViewBoard, onViewPost }: Props)
               하이퍼쉴드 멤버쉽
             </h2>
             <p className="mt-3 text-sm text-slate-400 md:text-base">
-              제품에 광고비와 마진을 뺐습니다. 멤버쉽 회원은 기본 50% 할인 혜택.
+              제품에 광고비와 마진을 뺐습니다. 멤버쉽 회원은 최대 할인 · 최저가 보장.
             </p>
             <button onClick={onEnter} className="btn-primary mt-6 px-8 py-3 text-base">
               입장하기 <ArrowRight className="h-5 w-5" />
