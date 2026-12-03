@@ -239,10 +239,8 @@ function Shell() {
     logPageView('/');
     return (
       <LandingPage
-        onEnter={() => { switchChannel('member'); navigate({ name: 'shop' }); setShowAuth(false); }}
-        onEnterB2B={() => { switchChannel('b2b'); navigate({ name: 'shop' }); setShowAuth(false); }}
-        onViewBoard={() => navigate({ name: 'board' })}
-        onViewPost={(id) => navigate({ name: 'post', postId: id })}
+        onEnter={() => { switchChannel('member'); navigate({ name: 'shop' }); setShowAuth(true); }}
+        onEnterB2B={() => { switchChannel('b2b'); navigate({ name: 'shop' }); setShowAuth(true); }}
       />
     );
   }

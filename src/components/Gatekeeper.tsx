@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Megaphone, Mail, KeyRound, User, ArrowRight, Shield, TrendingDown, Sparkles, Check, MessageCircle } from 'lucide-react';
+import { Megaphone, Mail, KeyRound, User, ArrowRight, Shield, TrendingDown, Gift, Check, MessageCircle } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { translateAuthError } from '../lib/format';
 import type { CafeMembership } from '../lib/types';
@@ -139,15 +139,15 @@ export default function Gatekeeper() {
                 제품에 광고비와 마진을 뺐습니다
               </h1>
               <p className="mt-3 text-sm leading-relaxed text-slate-500">
-                멤버쉽 회원은 기본 50% 할인 혜택
+                멤버쉽몰은 회원제 구독몰로 최저가를 보장하며, 매월 한 번 무료 체험상품을 증정합니다.
               </p>
 
               <div className="mt-5 flex flex-wrap justify-center gap-2">
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-[11px] text-slate-600">
-                  <TrendingDown className="h-3 w-3 text-cyan" /> 최소 50% 할인
+                  <TrendingDown className="h-3 w-3 text-cyan" /> 최대 할인 · 최저가 보장
                 </div>
                 <div className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1 text-[11px] text-slate-600">
-                  <Sparkles className="h-3 w-3 text-gold" /> 회원제 쇼핑몰
+                  <Gift className="h-3 w-3 text-gold" /> 매월 무료 체험상품
                 </div>
               </div>
             </div>
