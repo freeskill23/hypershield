@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  Building2, FileText, Upload, Loader2, CheckCircle2, Clock, XCircle, ArrowRight, ArrowLeft, AlertCircle,
+  Building2, FileText, Upload, Loader2, CheckCircle2, Clock, XCircle, ArrowRight, AlertCircle,
 } from 'lucide-react';
 import { Profile, B2BApplication, B2BApplicationStatus } from '../lib/types';
 import { submitB2BApplication } from '../lib/data';
@@ -89,9 +89,6 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
   if (done || (currentStatus === 'pending' && !canReapply)) {
     return (
       <div className="mx-auto max-w-lg space-y-4">
-        <button onClick={onBack} className="btn-ghost px-3 py-2 text-sm">
-          <ArrowLeft className="h-4 w-4" /> 멤버쉽몰로 돌아가기
-        </button>
         <div className="card-surface p-8 text-center">
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-gold/10">
             <Clock className="h-7 w-7 text-gold" />
@@ -143,9 +140,6 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
   if (currentStatus === 'approved') {
     return (
       <div className="mx-auto max-w-lg space-y-4">
-        <button onClick={onBack} className="btn-ghost px-3 py-2 text-sm">
-          <ArrowLeft className="h-4 w-4" /> 돌아가기
-        </button>
         <div className="card-surface p-8 text-center">
           <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-green-500/10">
             <CheckCircle2 className="h-7 w-7 text-green-500" />
@@ -165,10 +159,6 @@ export default function B2BGate({ profile, application, onRefresh, onBack }: Pro
 
   return (
     <div className="mx-auto max-w-lg space-y-4">
-      <button onClick={onBack} className="btn-ghost px-3 py-2 text-sm">
-        <ArrowLeft className="h-4 w-4" /> 멤버쉽몰로 돌아가기
-      </button>
-
       <div className="card-surface relative overflow-hidden p-6 text-center">
         <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-cyan/10 blur-3xl" />
         <div className="relative">

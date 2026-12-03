@@ -79,6 +79,7 @@ export default function ShopMain({
   return (
     <div className="space-y-6">
       {/* Dual banner: board + trials (membership mall only) */}
+      {channel === 'member' && (
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
           onClick={onGoBoard}
@@ -142,6 +143,7 @@ export default function ShopMain({
           </button>
         ))}
       </div>
+      )}
 
       {/* Search + categories */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">

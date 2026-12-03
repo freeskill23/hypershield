@@ -499,7 +499,6 @@ function ShellContent({
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
-          <a href="#admin" className="text-slate-500 transition hover:text-slate-400">관리자</a>
         </div>
       </footer>
     </div>
