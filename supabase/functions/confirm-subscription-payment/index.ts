@@ -11,6 +11,40 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const portoneApiSecret = Deno.env.get("PORTONE_API_SECRET") ?? "";
+const portoneStoreId = Deno.env.get("VITE_PORTONE_STORE_ID") ?? Deno.env.get("PORTONE_STORE_ID") ?? "";
+
+// PortOne V2 API requires a short-lived HS256 JWT signed with the API secret
+// ("Authorization: PortOne <secret>" no longer works — returns 401).
+function base64UrlEncode(data: Uint8Array | string): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function portoneToken(): Promise<string> {
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = base64UrlEncode(JSON.stringify({
+    iss: portoneStoreId || "store-11f4c1d7-6284-4f3a-85ba-eaef0cd6d858",
+    sub: portoneApiSecret,
+    iat: now - 60,
+    exp: now + 10 * 60,
+  }));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(portoneApiSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  return `${header}.${payload}.${base64UrlEncode(new Uint8Array(sig))}`;
+}
+
+async function portoneHeaders(): Promise<Record<string, string>> {
+  return { "Authorization": `Bearer ${await portoneToken()}` };
+}
 
 type BillingPeriod = "monthly" | "annual";
 
@@ -105,7 +139,7 @@ Deno.serve(async (req: Request) => {
           if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
           const paymentResponse = await fetch(
             `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
-            { headers: { Authorization: `PortOne ${portoneApiSecret}` } },
+            { headers: await portoneHeaders() },
           );
           if (paymentResponse.status === 401 || paymentResponse.status === 403) {
             portoneAuthFailed = true;
@@ -134,7 +168,7 @@ Deno.serve(async (req: Request) => {
       try {
         const retryRes = await fetch(
           `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
-          { headers: { Authorization: `PortOne ${portoneApiSecret}` } },
+          { headers: await portoneHeaders() },
         );
         if (retryRes.ok) {
           const payment = await retryRes.json().catch(() => null);

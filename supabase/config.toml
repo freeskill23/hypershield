@@ -16,5 +16,8 @@ verify_jwt = true
 [functions.portone-webhook]
 verify_jwt = false
 
+[functions.diag-portone-secret]
+verify_jwt = false
+
 [functions.verify-payment]
 verify_jwt = true

@@ -5,8 +5,42 @@ const corsHeaders = {
 };
 
 const PORTONE_API_SECRET = Deno.env.get("PORTONE_API_SECRET") ?? "";
+const PORTONE_STORE_ID = Deno.env.get("VITE_PORTONE_STORE_ID") ?? Deno.env.get("PORTONE_STORE_ID") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+
+// PortOne V2 API requires a short-lived HS256 JWT signed with the API secret
+// ("Authorization: PortOne <secret>" no longer works — returns 401).
+function base64UrlEncode(data: Uint8Array | string): string {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function portoneToken(): Promise<string> {
+  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
+  const now = Math.floor(Date.now() / 1000);
+  const payload = base64UrlEncode(JSON.stringify({
+    iss: PORTONE_STORE_ID || "store-11f4c1d7-6284-4f3a-85ba-eaef0cd6d858",
+    sub: PORTONE_API_SECRET,
+    iat: now - 60,
+    exp: now + 10 * 60,
+  }));
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(PORTONE_API_SECRET),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
+  return `${header}.${payload}.${base64UrlEncode(new Uint8Array(sig))}`;
+}
+
+async function portoneHeaders(): Promise<Record<string, string>> {
+  return { "Authorization": `Bearer ${await portoneToken()}` };
+}
 
 function adminHeaders() {
   return {
@@ -130,17 +164,26 @@ Deno.serve(async (req: Request) => {
     // Determine payment status from multiple sources, most authoritative first.
     let paymentStatus: string | null = null;
     let portoneHttpStatus: number | null = null;
+    let portoneError: string | null = null;
 
     // 1. Try PortOne API verification
     if (PORTONE_API_SECRET) {
       try {
         const verifyRes = await fetch(`https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}`, {
           method: "GET",
-          headers: { "Authorization": `PortOne ${PORTONE_API_SECRET}` },
+          headers: await portoneHeaders(),
         });
         if (verifyRes.ok) {
           const payment = await verifyRes.json();
           paymentStatus = payment?.status ?? null;
+        } else {
+          const errBody = await verifyRes.text().catch(() => "");
+          console.error("webhook: portone verify failed", verifyRes.status, errBody);
+          try {
+            portoneError = JSON.parse(errBody)?.message ?? errBody.slice(0, 200);
+          } catch {
+            portoneError = errBody.slice(0, 200);
+          }
         }
         portoneHttpStatus = verifyRes.status;
       } catch {
@@ -193,7 +236,7 @@ Deno.serve(async (req: Request) => {
       await activateSubscription(paymentId);
     }
 
-    return new Response(JSON.stringify({ received: true, paymentId, isPaid, portoneHttpStatus }), {
+    return new Response(JSON.stringify({ received: true, paymentId, isPaid, portoneHttpStatus, portoneError, secretConfigured: PORTONE_API_SECRET.length > 0, secretLength: PORTONE_API_SECRET.length }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
