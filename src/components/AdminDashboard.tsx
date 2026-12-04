@@ -28,9 +28,10 @@ import {
   reviewB2BApplication, createB2BLicenseUrl, revokeB2BAccess,
 } from '../lib/adminData';
 import ImageUpload from './ImageUpload';
+import AdminBoard from './AdminBoard';
 import RichTextEditor from './RichTextEditor';
 
-type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'orders' | 'members' | 'posts' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
+type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'orders' | 'members' | 'posts' | 'admin_board' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
 type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request';
 
 const orderSubTabs: [OrderSubTab, string, OrderStatus[]][] = [
@@ -881,7 +882,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     setReviewF(emptyReviewForm);
   }
 
-  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 승인관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
+  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 승인관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['admin_board', '관리자 게시판'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
 
   return (
     <div className="space-y-6">
@@ -2162,6 +2163,8 @@ export default function AdminDashboard({ profile, products, categories, orders, 
           </div>
         </div>
       )}
+
+      {tab === 'admin_board' && <AdminBoard adminId={profile.id} adminName={profile.full_name} />}
 
       {/* ── Reviews ── */}
       {tab === 'reviews' && (
