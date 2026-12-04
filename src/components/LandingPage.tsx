@@ -1,4 +1,6 @@
 import { ArrowRight, Building2, ShoppingBag } from 'lucide-react';
+import { useState } from 'react';
+import ShippingPolicy from './ShippingPolicy';
 
 interface Props {
   onEnter: () => void;
@@ -6,6 +8,12 @@ interface Props {
 }
 
 export default function LandingPage({ onEnter, onEnterB2B }: Props) {
+  const [showPolicy, setShowPolicy] = useState(false);
+
+  if (showPolicy) {
+    return <ShippingPolicy onBack={() => setShowPolicy(false)} />;
+  }
+
   return (
     <div className="flex min-h-screen flex-col overflow-hidden bg-navy-950">
       <div className="relative flex flex-1 flex-col items-center justify-center overflow-hidden px-6 py-20">
@@ -42,6 +50,12 @@ export default function LandingPage({ onEnter, onEnterB2B }: Props) {
           <p>연락처 : 031-535-1799</p>
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <button
+            onClick={() => setShowPolicy(true)}
+            className="underline decoration-slate-400 underline-offset-2 transition hover:text-cyan"
+          >
+            배송 및 교환/환불 안내
+          </button>
           <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
         </div>
       </footer>

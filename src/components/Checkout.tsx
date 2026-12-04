@@ -6,7 +6,7 @@ import { CartItemWithProduct, Address, Setting, Product, SelectedOption, TrialAp
 import { formatKRW, formatPhoneNumber } from '../lib/format';
 import { clearCart, createOrder, getSettingValue, updateOrderStatus, getMyPendingCardOrders, confirmOrderPayment, cancelStalePendingOrder } from '../lib/data';
 import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase';
 import AddressSearchButton from './AddressSearchButton';
 
 interface Props {
@@ -233,7 +233,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
           return;
         }
 
-        const verifyUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-payment`;
+        const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
         let verified = false;
         let verifyError: string | null = null;
         for (let attempt = 0; attempt < 8; attempt++) {
@@ -244,7 +244,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
               headers: {
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ''}`,
-                apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+                apikey: supabaseAnonKey,
               },
               body: JSON.stringify({ paymentId, orderId: order.id }),
             });

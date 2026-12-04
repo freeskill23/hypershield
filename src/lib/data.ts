@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback } from 'react';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, supabaseUrl, supabaseAnonKey, isSupabaseConfigured } from './supabase';
 import {
   Profile, SubscriptionPlan, Category, Product, CartItemWithProduct,
   Order, OrderItem, Address, Post, Setting, SelectedOption, Inquiry, Review, TrialApplication, TrialEligibility, BillingPeriod,
@@ -720,14 +720,14 @@ export async function cancelStalePendingOrder(orderId: string): Promise<void> {
 
 export async function confirmOrderPayment(orderId: string, paymentId: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: '서비스를 사용할 수 없습니다.' };
-  const verifyUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/verify-payment`;
+  const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
   try {
     const verifyRes = await fetch(verifyUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ''}`,
-        apikey: import.meta.env.VITE_SUPABASE_ANON_KEY,
+        apikey: supabaseAnonKey,
       },
       body: JSON.stringify({ paymentId, orderId }),
     });

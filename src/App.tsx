@@ -18,6 +18,7 @@ import ShopMain from './components/ShopMain';
 import ProductDetail from './components/ProductDetail';
 import Cart from './components/Cart';
 import Checkout from './components/Checkout';
+import ShippingPolicy from './components/ShippingPolicy';
 import MyPage from './components/MyPage';
 import MyTrials from './components/MyTrials';
 import B2BGate from './components/B2BGate';
@@ -36,6 +37,7 @@ type Route =
   | { name: 'trials' }
   | { name: 'subscribe' }
   | { name: 'b2b_apply' }
+  | { name: 'shipping_policy' }
   | { name: 'mypage' };
 
 function routeToHash(r: Route): string {
@@ -49,6 +51,7 @@ function routeToHash(r: Route): string {
     case 'trials': return '#trials';
     case 'subscribe': return '#subscribe';
     case 'b2b_apply': return '#b2b-apply';
+    case 'shipping_policy': return '#shipping-policy';
     case 'checkout': return '#checkout';
     case 'mypage': return '#mypage';
   }
@@ -66,6 +69,7 @@ function hashToRoute(hash: string): Route {
   if (h === 'trials') return { name: 'trials' };
   if (h === 'subscribe') return { name: 'subscribe' };
   if (h === 'b2b-apply') return { name: 'b2b_apply' };
+  if (h === 'shipping-policy') return { name: 'shipping_policy' };
   if (h === 'mypage') return { name: 'mypage' };
   return { name: 'landing' };
 }
@@ -457,6 +461,8 @@ function ShellContent({
               onActivated={refreshAll}
             />
           )
+        ) : route.name === 'shipping_policy' ? (
+          <ShippingPolicy onBack={() => navigate({ name: 'shop' })} />
         ) : route.name === 'mypage' ? (
           <MyPage
             profile={profile}
@@ -498,6 +504,12 @@ function ShellContent({
           <p>연락처 : 031-535-1799</p>
         </div>
         <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+          <button
+            onClick={() => navigate({ name: 'shipping_policy' })}
+            className="underline decoration-slate-400 underline-offset-2 transition hover:text-cyan"
+          >
+            배송 및 교환/환불 안내
+          </button>
           <span>© {new Date().getFullYear()} Hypershield · 하이퍼쉴드</span>
         </div>
       </footer>
