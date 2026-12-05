@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calendar, Download, FileText, Loader2, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   AdminPost, AdminPostAttachment,
@@ -6,6 +6,7 @@ import {
   uploadAdminAttachment, deleteAdminAttachment, getAdminAttachmentUrl,
 } from '../lib/adminBoard';
 import { formatDateTime } from '../lib/format';
+import RichTextEditor from './RichTextEditor';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -29,6 +30,26 @@ export default function AdminBoard({ adminId, adminName }: Props) {
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
+  // 게시글 상세는 주소 기록에 남기므로 브라우저 뒤로가기 시 목록으로 돌아온다
+  useEffect(() => {
+    const onPop = () => setViewPost(null);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const openView = (p: AdminPost) => {
+    setViewPost(p);
+    window.history.pushState({}, '', '#admin/admin_board/view');
+  };
+
+  const closeView = () => {
+    if (window.location.hash.includes('view')) {
+      window.history.back();
+    } else {
+      setViewPost(null);
+    }
+  };
+
   const openCreate = () => {
     setEditPost(null);
     setTitle('');
@@ -42,6 +63,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
     setContent(p.content);
     setShowForm(true);
     setViewPost(null);
+    window.history.pushState({}, '', '#admin/admin_board');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -129,7 +151,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
   if (viewPost) {
     return (
       <div className="space-y-4">
-        <button onClick={() => setViewPost(null)} className="text-sm font-medium text-slate-500 transition hover:text-cyan">
+        <button onClick={closeView} className="text-sm font-medium text-slate-500 transition hover:text-cyan">
           ← 목록으로
         </button>
 
@@ -200,7 +222,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
             <button type="button" onClick={() => setShowForm(false)} className="text-slate-500 hover:text-slate-600"><X className="h-5 w-5" /></button>
           </div>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목" className="input-field" />
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="내용을 입력하세요" rows={8} className="input-field text-sm" />
+          <RichTextEditor value={content} onChange={setContent} placeholder="내용을 입력하세요..." />
           <div className="flex items-center gap-2">
             <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">{busy ? '저장 중...' : editPost ? '수정하기' : '등록하기'}</button>
             <button type="button" onClick={() => setShowForm(false)} className="btn-ghost px-5 py-2.5 text-sm">취소</button>
@@ -223,7 +245,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
             return (
               <div key={p.id} className="card-surface p-4 transition hover:border-cyan/40">
                 <div className="flex items-start justify-between gap-3">
-                  <button onClick={() => setViewPost(p)} className="min-w-0 flex-1 text-left">
+                  <button onClick={() => openView(p)} className="min-w-0 flex-1 text-left">
                     <h3 className="truncate font-gothic text-base font-semibold text-slate-800">{p.title}</h3>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                       <span>{p.author_name}</span>
