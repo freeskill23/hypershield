@@ -132,6 +132,18 @@ export function getSettingValue(settings: Setting[], key: string): string | null
   return settings.find((s) => s.key === key)?.value ?? null;
 }
 
+export async function fetchPublicSettings(keys: string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  if (!isSupabaseConfigured || !supabase || keys.length === 0) return map;
+  const { data, error } = await supabase.from('settings').select('key, value').in('key', keys);
+  if (error) {
+    console.error('fetch public settings error', error);
+    return map;
+  }
+  for (const row of (data as { key: string; value: string }[]) ?? []) map.set(row.key, row.value);
+  return map;
+}
+
 export async function updateSetting(key: string, value: string) {
   if (!isSupabaseConfigured || !supabase) return;
   const { error } = await supabase

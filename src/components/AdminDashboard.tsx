@@ -30,6 +30,7 @@ import {
 import ImageUpload from './ImageUpload';
 import AdminBoard from './AdminBoard';
 import RichTextEditor from './RichTextEditor';
+import { DEFAULT_SHIPPING_POLICY_HTML } from './ShippingPolicy';
 
 type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'orders' | 'members' | 'posts' | 'admin_board' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
 type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request';
@@ -217,6 +218,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [analyticsDays, setAnalyticsDays] = useState(7);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [analyticsData, setAnalyticsData] = useState<ReturnType<typeof analyzeVisitorLogs> | null>(null);
+  const [policyDraft, setPolicyDraft] = useState<string | null>(null);
+  const [policySaving, setPolicySaving] = useState(false);
+  const [policySaved, setPolicySaved] = useState(false);
   const [lastSeen, setLastSeenState] = useState<Record<string, number>>(() => {
     const m: Record<string, number> = {};
     NEW_TABS.forEach(t => { m[t] = getLastSeen(t); });
@@ -237,6 +241,30 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   }, [settings]);
 
   useEffect(() => {
+    if (policyDraft === null) return;
+    const saved = getSettingValue(settings, 'shipping_policy_html') ?? '';
+    if (saved.trim() !== policyDraft.trim()) setPolicyDraft(saved);
+  }, [settings]);
+
+  const handleSavePolicy = async () => {
+    if (policyDraft === null || policySaving) return;
+    setPolicySaving(true);
+    await updateSetting('shipping_policy_html', policyDraft);
+    setPolicySaving(false);
+    setPolicySaved(true);
+    refresh();
+    setTimeout(() => setPolicySaved(false), 3000);
+  };
+
+  const handleResetPolicy = async () => {
+    if (policySaving) return;
+    setPolicySaving(true);
+    await updateSetting('shipping_policy_html', '');
+    setPolicySaving(false);
+    setPolicyDraft(null);
+    refresh();
+  };
+  useEffect(() => {
     if (tab === 'bank_transfers') loadPendingTransfers();
   }, [tab]);
   useEffect(() => { loadPendingTransfers(); }, []);
@@ -253,6 +281,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     totalOrders: orders.length,
     confirmedRevenue: orders.filter(o => ['paid', 'preparing', 'shipped', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total_amount, 0),
   }), [profiles, orders]);
+
+  const pendingApprovals = useMemo(() => ({
+    special: profiles.filter(p => p.special_member_status === 'requested').length,
+    b2b: profiles.filter(p => p.b2b_status === 'requested').length + b2bApplications.filter(a => a.status === 'pending').length,
+  }), [profiles, b2bApplications]);
 
   const todayStats = useMemo(() => {
     const now = new Date();
@@ -909,6 +942,39 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       {/* ── Overview ── */}
       {tab === 'overview' && (
         <div className="space-y-4">
+          {/* Pending approvals alert */}
+          {(pendingApprovals.special > 0 || pendingApprovals.b2b > 0) && (
+            <div className="card-surface border-amber-500/50 p-5">
+              <div className="mb-3 flex items-center gap-2 font-gothic text-base font-semibold text-slate-800"><Clock className="h-4 w-4 text-amber-600" /> 승인 대기 알림</div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {pendingApprovals.special > 0 && (
+                  <button onClick={() => setTabAndReset('members')} className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-left transition hover:bg-amber-500/10">
+                    <div className="flex items-center gap-2.5">
+                      <Star className="h-4 w-4 text-amber-600" />
+                      <div>
+                        <div className="text-sm font-medium text-slate-800">특별회원 미승인 <span className="font-gothic text-base font-bold text-amber-600">{pendingApprovals.special}건</span></div>
+                        <div className="text-xs text-slate-500">회원 관리 탭에서 승인해주세요.</div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-amber-600">바로가기 →</span>
+                  </button>
+                )}
+                {pendingApprovals.b2b > 0 && (
+                  <button onClick={() => setTabAndReset('b2b_applications')} className="flex items-center justify-between rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-3 text-left transition hover:bg-amber-500/10">
+                    <div className="flex items-center gap-2.5">
+                      <Building2 className="h-4 w-4 text-amber-600" />
+                      <div>
+                        <div className="text-sm font-medium text-slate-800">사업자몰 입점 미승인 <span className="font-gothic text-base font-bold text-amber-600">{pendingApprovals.b2b}건</span></div>
+                        <div className="text-xs text-slate-500">사업자 승인 탭에서 승인/반려해주세요.</div>
+                      </div>
+                    </div>
+                    <span className="text-xs font-medium text-amber-600">바로가기 →</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Today statistics */}
           <div className="card-surface p-5">
             <div className="mb-4 flex items-center gap-2 font-gothic text-base font-semibold text-slate-800">
@@ -1073,6 +1139,31 @@ export default function AdminDashboard({ profile, products, categories, orders, 
               )}
             </div>
             <p className="mt-3 text-xs text-slate-500">계좌 정보를 설정하면 회원이 구독 신청 시 무통장 입금 옵션이 표시됩니다. 무통장 입금으로 신청한 회원은 입금확인 탭에서 승인해주세요.</p>
+          </div>
+
+          {/* Shipping & refund policy editor */}
+          <div className="card-surface p-5">
+            <div className="mb-1 flex items-center gap-2 font-gothic text-base font-semibold text-slate-800"><Truck className="h-4 w-4 text-cyan" /> 배송 및 교환/환불 안내 편집</div>
+            <p className="mb-4 text-xs text-slate-500">쇼핑몰 하단의 '배송 및 교환/환불 안내' 페이지에 표시되는 내용입니다. 내용을 비우면 기본 안내 문구가 표시됩니다.</p>
+            {policyDraft === null ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-navy-700 bg-slate-50 px-4 py-3">
+                <span className="text-sm text-slate-600">현재 기본 안내 문구가 표시되고 있습니다.</span>
+                <button onClick={() => setPolicyDraft((getSettingValue(settings, 'shipping_policy_html') ?? '').trim() || DEFAULT_SHIPPING_POLICY_HTML)} className="btn-ghost px-3 py-1.5 text-xs">
+                  <Edit2 className="h-3.5 w-3.5" /> 편집하기
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <RichTextEditor value={policyDraft} onChange={setPolicyDraft} placeholder="배송 및 교환/환불 안내 내용을 입력하세요..." minHeight={280} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <button onClick={handleSavePolicy} disabled={policySaving} className="btn-primary px-4 py-2 text-sm">
+                    {policySaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />} 저장
+                  </button>
+                  <button onClick={handleResetPolicy} disabled={policySaving} className="btn-ghost px-4 py-2 text-sm">기본 문구로 되돌리기</button>
+                  {policySaved && <span className="text-xs text-green-400">저장되었습니다. 안내 페이지에 바로 반영됩니다.</span>}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
