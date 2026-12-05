@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
-  ArrowLeft, Package, ShoppingCart, TrendingDown, Check, Minus, Plus, Truck, ExternalLink, Youtube, Zap, AlertCircle,
+  ArrowLeft, Package, ShoppingCart, TrendingDown, Check, Minus, Plus, Truck, ExternalLink, Youtube, Zap, AlertCircle, Gift,
 } from 'lucide-react';
 import { Product, ProductOption, Setting, SelectedOption, Review, ShopChannel } from '../lib/types';
-import { formatKRW, calcDiscountRate } from '../lib/format';
-import { addToCart, getSettingValue } from '../lib/data';
+import { formatKRW, calcDiscountRate, formatDate } from '../lib/format';
+import { addToCart, getSettingValue, fetchPublicTrialReviews, PublicTrialReview } from '../lib/data';
 import { Star } from 'lucide-react';
 
 function maskEmail(email: string): string {
@@ -60,6 +60,18 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
   const [busy, setBusy] = useState(false);
   const [selectedImage, setSelectedImage] = useState(0);
   const [selectedOptions, setSelectedOptions] = useState<Record<number, number>>({});
+  const [trialReviews, setTrialReviews] = useState<PublicTrialReview[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setTrialReviews([]);
+    if (product?.id) {
+      fetchPublicTrialReviews(product.id).then((rows) => {
+        if (!cancelled) setTrialReviews(rows);
+      });
+    }
+    return () => { cancelled = true; };
+  }, [product?.id]);
 
   if (!product) {
     return (
@@ -410,6 +422,36 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+
+      {/* 체험단 후기 링크 */}
+      {trialReviews.length > 0 && (
+        <div className="space-y-3">
+          <h2 className="font-gothic text-base font-semibold text-slate-800 flex items-center gap-2">
+            <Gift className="h-5 w-5 text-cyan" /> 체험단 후기 ({trialReviews.length})
+          </h2>
+          <div className="space-y-2">
+            {trialReviews.map((tr, i) => (
+              <a
+                key={`${tr.review_url}-${i}`}
+                href={tr.review_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="card-surface flex items-center gap-3 p-4 transition hover:border-cyan/40"
+              >
+                <Gift className="h-4 w-4 shrink-0 text-cyan" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-slate-700">
+                    {tr.review_platform || '체험단 후기'}
+                  </span>
+                  <span className="block truncate text-xs text-slate-400">{tr.review_url}</span>
+                </span>
+                {tr.completed_at && <span className="shrink-0 text-xs text-slate-400">{formatDate(tr.completed_at)}</span>}
+                <ExternalLink className="h-4 w-4 shrink-0 text-slate-400" />
+              </a>
+            ))}
           </div>
         </div>
       )}

@@ -1069,6 +1069,23 @@ export async function createTrialApplication(input: {
   return { ok: true };
 }
 
+export interface PublicTrialReview {
+  review_platform: string | null;
+  review_url: string;
+  completed_at: string | null;
+}
+
+export async function fetchPublicTrialReviews(productId: string): Promise<PublicTrialReview[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  const { data, error } = await supabase
+    .rpc('public_trial_reviews', { p_product_id: productId });
+  if (error) {
+    console.error('fetch public trial reviews error', error);
+    return [];
+  }
+  return (data as PublicTrialReview[]) ?? [];
+}
+
 export async function fetchTrialEligibility(userId: string): Promise<TrialEligibility | null> {
   if (!isSupabaseConfigured || !supabase) return null;
   const { data, error } = await supabase

@@ -134,19 +134,18 @@ const ShippingField = ({ label, value, onSave, type = 'text', hint }: { label: s
 };
 
 export default function AdminDashboard({ profile, products, categories, orders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, b2bApplications, refresh }: Props) {
-  const initialTab = (() => {
-    const h = window.location.hash.replace('#admin', '').replace('/', '');
-    const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
+  const parseAdminTab = (): Tab => {
+    const h = window.location.hash.replace('#admin', '').replace(/^\//, '').split('/')[0];
+    const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'admin_board', 'plans', 'inquiries', 'reviews', 'trials', 'bank_transfers', 'analytics'];
     return (valid as string[]).includes(h) ? (h as Tab) : 'overview';
-  })();
+  };
+  const initialTab = parseAdminTab();
   const [tab, setTab] = useState<Tab>(initialTab);
   const [orderSubTab, setOrderSubTab] = useState<OrderSubTab>('paid');
 
   useEffect(() => {
     const onPopState = () => {
-      const h = window.location.hash.replace('#admin', '').replace('/', '');
-      const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'plans', 'inquiries', 'reviews', 'trials', 'analytics'];
-      setTab((valid as string[]).includes(h) ? (h as Tab) : 'overview');
+      setTab(parseAdminTab());
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
