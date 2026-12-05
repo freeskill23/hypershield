@@ -29,7 +29,7 @@ export default function LandingPage({ onEnter, onEnterB2B }: Props) {
           <h1 className="font-gothic text-3xl font-bold text-slate-800 md:text-4xl">
             하이퍼쉴드
           </h1>
-          <p className="mt-3 text-sm text-slate-500">이용하실 쇼핑몰을 선택해 주세요</p>
+          <p className="mt-3 text-sm text-slate-500">하이퍼쉴드 멤버쉽몰 또는 하이퍼쉴드 B2B 사업자몰을 선택해 주세요</p>
 
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <button onClick={onEnter} className="btn-primary flex w-full items-center justify-center gap-2 px-8 py-4 text-base sm:w-auto">
@@ -39,6 +39,9 @@ export default function LandingPage({ onEnter, onEnterB2B }: Props) {
               <Building2 className="h-5 w-5" /> 사업자몰 입장 <ArrowRight className="h-5 w-5" />
             </button>
           </div>
+          <p className="mx-auto mt-8 max-w-xl text-xs leading-relaxed text-slate-500">
+            하이퍼쉴드 멤버쉽은 회원을 위한 쇼핑몰이며, 하이퍼쉴드 사업자몰은 승인된 사업자를 위한 B2B 전용 쇼핑몰입니다.
+          </p>
         </div>
       </div>
 
