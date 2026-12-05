@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Calendar, Download, FileText, Loader2, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { Calendar, Download, FileText, GripVertical, Loader2, Lock, Pencil, Plus, Trash2, X } from 'lucide-react';
 import {
   AdminPost, AdminPostAttachment,
-  useAdminPosts, createAdminPost, updateAdminPost, deleteAdminPost,
+  useAdminPosts, createAdminPost, updateAdminPost, deleteAdminPost, reorderAdminPosts,
   uploadAdminAttachment, deleteAdminAttachment, getAdminAttachmentUrl,
 } from '../lib/adminBoard';
 import { formatDateTime } from '../lib/format';
@@ -29,6 +29,42 @@ export default function AdminBoard({ adminId, adminName }: Props) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // 드래그 순서 변경
+  const dragIndex = useRef<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [order, setOrder] = useState<AdminPost[] | null>(null);
+
+  useEffect(() => { setOrder(null); }, [items]);
+
+  const ordered = order ?? items;
+
+  const handleDragStart = (i: number) => { dragIndex.current = i; };
+
+  const handleDragEnter = (i: number) => {
+    if (dragIndex.current === null || dragIndex.current === i) return;
+    const from = dragIndex.current;
+    const next = [...ordered];
+    const [moved] = next.splice(from, 1);
+    next.splice(i, 0, moved);
+    dragIndex.current = i;
+    setOrder(next);
+    setDragOverIndex(i);
+  };
+
+  const handleDragEnd = async () => {
+    setDragOverIndex(null);
+    const from = dragIndex.current;
+    dragIndex.current = null;
+    if (order === null || from === null) return;
+    try {
+      await reorderAdminPosts(order.map((p) => p.id));
+      await refresh();
+    } catch (err: any) {
+      alert(err.message || '순서 저장에 실패했습니다.');
+      setOrder(null);
+    }
+  };
 
   // 게시글 상세는 주소 기록에 남기므로 브라우저 뒤로가기 시 목록으로 돌아온다
   useEffect(() => {
@@ -164,7 +200,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
             {viewPost.updated_at !== viewPost.created_at && <span>(수정: {formatDateTime(viewPost.updated_at)})</span>}
           </div>
           <div
-            className="post-content mt-6 text-sm leading-relaxed text-slate-700"
+            className="post-content mt-6 max-w-full overflow-x-hidden break-words text-sm leading-relaxed text-slate-700"
             dangerouslySetInnerHTML={{ __html: viewPost.content }}
           />
         </div>
@@ -240,11 +276,26 @@ export default function AdminBoard({ adminId, adminName }: Props) {
         </div>
       ) : (
         <div className="space-y-2">
-          {items.map((p) => {
+          {ordered.map((p, i) => {
             const attCount = attachments.filter((a) => a.post_id === p.id).length;
             return (
-              <div key={p.id} className="card-surface p-4 transition hover:border-cyan/40">
+              <div
+                key={p.id}
+                draggable
+                onDragStart={() => handleDragStart(i)}
+                onDragEnter={() => handleDragEnter(i)}
+                onDragOver={(e) => e.preventDefault()}
+                onDragEnd={handleDragEnd}
+                onDrop={(e) => { e.preventDefault(); handleDragEnd(); }}
+                className={`card-surface p-4 transition ${dragOverIndex === i && dragIndex.current !== null ? 'border-cyan ring-1 ring-cyan/40' : 'hover:border-cyan/40'}`}
+              >
                 <div className="flex items-start justify-between gap-3">
+                  <span
+                    className="mt-0.5 flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-slate-300 active:cursor-grabbing"
+                    title="드래그하여 순서 변경"
+                  >
+                    <GripVertical className="h-4 w-4" />
+                  </span>
                   <button onClick={() => openView(p)} className="min-w-0 flex-1 text-left">
                     <h3 className="truncate font-gothic text-base font-semibold text-slate-800">{p.title}</h3>
                     <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">

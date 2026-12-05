@@ -7,6 +7,7 @@ export interface AdminPost {
   content: string;
   created_by: string;
   author_name: string;
+  sort_order: number;
   created_at: string;
   updated_at: string;
 }
@@ -34,7 +35,7 @@ export function useAdminPosts() {
     setLoading(true);
     try {
       const [{ data: posts, error: postsError }, { data: atts, error: attError }] = await Promise.all([
-        adminSupabase.from('admin_posts').select('*').order('created_at', { ascending: false }),
+        adminSupabase.from('admin_posts').select('*').order('sort_order', { ascending: true }).order('created_at', { ascending: false }),
         adminSupabase.from('admin_post_attachments').select('*').order('created_at', { ascending: true }),
       ]);
       if (postsError) throw postsError;
@@ -73,6 +74,12 @@ export async function updateAdminPost(id: string, patch: { title?: string; conte
     .update({ ...patch, updated_at: new Date().toISOString() })
     .eq('id', id);
   if (error) throw new Error(`게시글 수정 실패: ${error.message}`);
+}
+
+export async function reorderAdminPosts(orderedIds: string[]) {
+  if (!isAdminSupabaseConfigured || !adminSupabase || orderedIds.length === 0) return;
+  const { error } = await adminSupabase.rpc('reorder_admin_posts', { p_ids: orderedIds });
+  if (error) throw new Error(`순서 저장 실패: ${error.message}`);
 }
 
 export async function deleteAdminPost(id: string) {
