@@ -206,12 +206,12 @@ export default function AdminBoard({ adminId, adminName }: Props) {
         </div>
 
         <div className="card-surface p-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h3 className="text-sm font-semibold text-slate-700">첨부파일 ({viewAtts.length})</h3>
-            <label className="btn-ghost cursor-pointer px-3 py-2 text-xs">
+            <label className="btn-ghost w-full cursor-pointer px-3 py-2 text-xs sm:w-auto">
               {uploading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plus className="h-3.5 w-3.5" />}
               {uploading ? '업로드 중...' : '파일 추가'}
-              <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
+              <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} aria-label="첨부파일 추가" />
             </label>
           </div>
           {viewAtts.length > 0 && (
