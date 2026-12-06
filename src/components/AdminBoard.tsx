@@ -28,6 +28,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
   const [content, setContent] = useState('');
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
 
   // 드래그 순서 변경
@@ -90,6 +91,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
     setEditPost(null);
     setTitle('');
     setContent('');
+    setSelectedFiles([]);
     setShowForm(true);
   };
 
@@ -97,6 +99,7 @@ export default function AdminBoard({ adminId, adminName }: Props) {
     setEditPost(p);
     setTitle(p.title);
     setContent(p.content);
+    setSelectedFiles([]);
     setShowForm(true);
     setViewPost(null);
     window.history.pushState({}, '', '#admin/admin_board');
@@ -110,17 +113,27 @@ export default function AdminBoard({ adminId, adminName }: Props) {
     }
     setBusy(true);
     try {
+      const savedPost = editPost
+        ? editPost
+        : await createAdminPost({ title: title.trim(), content: content.trim(), authorName: adminName || '관리자' });
       if (editPost) {
         await updateAdminPost(editPost.id, { title: title.trim(), content: content.trim() });
-      } else {
-        await createAdminPost({ title: title.trim(), content: content.trim(), authorName: adminName || '관리자' });
       }
+      if (selectedFiles.length > 0) {
+        setUploading(true);
+        for (const file of selectedFiles) {
+          await uploadAdminAttachment(savedPost.id, file);
+        }
+        setUploading(false);
+      }
+      setSelectedFiles([]);
       setShowForm(false);
       setEditPost(null);
       await refresh();
     } catch (err: any) {
       alert(err.message || '저장에 실패했습니다.');
     } finally {
+      setUploading(false);
       setBusy(false);
     }
   };
@@ -156,6 +169,19 @@ export default function AdminBoard({ adminId, adminName }: Props) {
     } finally {
       setUploading(false);
     }
+  };
+
+  const handleSelectFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    const validFiles = files.filter((file) => {
+      if (file.size > 20 * 1024 * 1024) {
+        alert(`'${file.name}'은(는) 20MB 이하로 업로드해 주세요.`);
+        return false;
+      }
+      return true;
+    });
+    setSelectedFiles((current) => [...current, ...validFiles]);
   };
 
   const handleDownload = async (att: AdminPostAttachment) => {
@@ -259,8 +285,34 @@ export default function AdminBoard({ adminId, adminName }: Props) {
           </div>
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목" className="input-field" />
           <RichTextEditor value={content} onChange={setContent} placeholder="내용을 입력하세요..." />
-          <div className="flex items-center gap-2">
-            <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">{busy ? '저장 중...' : editPost ? '수정하기' : '등록하기'}</button>
+          <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-sm font-medium text-slate-700">첨부파일</p>
+                <p className="mt-0.5 text-xs text-slate-500">파일당 최대 20MB까지 추가할 수 있습니다.</p>
+              </div>
+              <label className="btn-ghost w-full cursor-pointer px-3 py-2 text-xs sm:w-auto">
+                <Plus className="h-3.5 w-3.5" /> 파일 추가
+                <input ref={fileInput} type="file" multiple className="hidden" onChange={handleSelectFiles} disabled={busy} aria-label="첨부파일 추가" />
+              </label>
+            </div>
+            {selectedFiles.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {selectedFiles.map((file, index) => (
+                  <li key={`${file.name}-${file.size}-${file.lastModified}-${index}`} className="flex items-center gap-2 rounded-md bg-white px-3 py-2 text-xs text-slate-600">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-cyan" />
+                    <span className="min-w-0 flex-1 truncate">{file.name}</span>
+                    <span className="shrink-0 text-slate-400">{formatSize(file.size)}</span>
+                    <button type="button" onClick={() => setSelectedFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))} className="shrink-0 text-slate-400 hover:text-red-500" title="첨부 취소">
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="submit" disabled={busy} className="btn-primary px-5 py-2.5 text-sm">{busy ? uploading ? '파일 업로드 중...' : '저장 중...' : editPost ? '수정하기' : '등록하기'}</button>
             <button type="button" onClick={() => setShowForm(false)} className="btn-ghost px-5 py-2.5 text-sm">취소</button>
           </div>
         </form>
