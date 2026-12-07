@@ -72,8 +72,8 @@ interface Props {
 }
 
 interface OptionFormRow { name: string; values: { label: string; price_addition: string }[]; }
-interface ProductForm { name: string; category_ids: string[]; original_price: string; club_price: string; b2b_price: string; description: string; image_url: string; sub_images: string[]; detail_images: string[]; detail_link: string; sku: string; stock: string; is_active: boolean; is_b2b_active: boolean; is_trial_available: boolean; sort_order: string; options: OptionFormRow[]; youtube_urls: string[]; use_default_shipping: boolean; shipping_fee: string; shipping_type: string; }
-const emptyProductForm: ProductForm = { name: '', category_ids: [], original_price: '', club_price: '', b2b_price: '', description: '', image_url: '', sub_images: [], detail_images: [], detail_link: '', sku: '', stock: '100', is_active: true, is_b2b_active: false, is_trial_available: false, sort_order: '0', options: [], youtube_urls: [], use_default_shipping: true, shipping_fee: '', shipping_type: 'default' }; 
+interface ProductForm { name: string; category_ids: string[]; original_price: string; club_price: string; b2b_price: string; description: string; image_url: string; b2b_image_url: string; sub_images: string[]; detail_images: string[]; detail_link: string; sku: string; stock: string; is_active: boolean; is_b2b_active: boolean; is_trial_available: boolean; sort_order: string; options: OptionFormRow[]; youtube_urls: string[]; use_default_shipping: boolean; shipping_fee: string; shipping_type: string; }
+const emptyProductForm: ProductForm = { name: '', category_ids: [], original_price: '', club_price: '', b2b_price: '', description: '', image_url: '', b2b_image_url: '', sub_images: [], detail_images: [], detail_link: '', sku: '', stock: '100', is_active: true, is_b2b_active: false, is_trial_available: false, sort_order: '0', options: [], youtube_urls: [], use_default_shipping: true, shipping_fee: '', shipping_type: 'default' }; 
 
 interface PostForm { title: string; content: string; excerpt: string; category: string; visibility: 'public' | 'members'; is_pinned: boolean; }
 const emptyPostForm: PostForm = { title: '', content: '', excerpt: '', category: '', visibility: 'public', is_pinned: false };
@@ -163,6 +163,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [pf, setPf] = useState<ProductForm>(emptyProductForm);
   const [productSearch, setProductSearch] = useState('');
   const [productSelectedIds, setProductSelectedIds] = useState<Set<string>>(new Set());
+  const [formChannel, setFormChannel] = useState<'member' | 'b2b' | 'both'>('member');
 
 
   const [newCat, setNewCat] = useState('');
@@ -383,13 +384,17 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     });
   }, [products, productSearch, categories]);
 
+  const memberProducts = useMemo(() => filteredProducts.filter(p => (p.channel ?? 'both') !== 'b2b'), [filteredProducts]);
+  const b2bProducts = useMemo(() => filteredProducts.filter(p => (p.channel ?? 'both') !== 'member' && (p.is_b2b_active ?? false)), [filteredProducts]);
+
   // ── Product ──
-  function openCreateProduct() { setEditProduct(null); setPf(emptyProductForm); setShowProductForm(true); }
+  function openCreateProduct(channel: 'member' | 'b2b') { setEditProduct(null); setFormChannel(channel); setPf({ ...emptyProductForm, is_b2b_active: channel === 'b2b' }); setShowProductForm(true); }
   function openEditProduct(p: Product) {
     setEditProduct(p);
+    setFormChannel((p.channel as 'member' | 'b2b' | 'both') ?? 'both');
     const catIds = p.category_ids && p.category_ids.length > 0 ? p.category_ids : (p.category_id ? [p.category_id] : []);
     const opts: OptionFormRow[] = (p.options ?? []).map(o => ({ name: o.name, values: o.values.map(v => ({ label: v.label, price_addition: String(v.price_addition) })) }));
-    setPf({ name: p.name, category_ids: catIds, original_price: String(p.original_price), club_price: String(p.club_price), b2b_price: p.b2b_price != null ? String(p.b2b_price) : '', description: p.description ?? '', image_url: p.image_url ?? '', sub_images: p.sub_images ?? [], detail_images: p.detail_images ?? [], detail_link: p.detail_link ?? '', sku: p.sku ?? '', stock: String(p.stock), is_active: p.is_active, is_b2b_active: p.is_b2b_active ?? false, is_trial_available: p.is_trial_available ?? false, sort_order: String(p.sort_order), options: opts, youtube_urls: p.youtube_urls ?? [], use_default_shipping: p.use_default_shipping ?? true, shipping_fee: p.shipping_fee != null ? String(p.shipping_fee) : '', shipping_type: p.shipping_type ?? 'default' });
+    setPf({ name: p.name, category_ids: catIds, original_price: String(p.original_price), club_price: String(p.club_price), b2b_price: p.b2b_price != null ? String(p.b2b_price) : '', description: p.description ?? '', image_url: p.image_url ?? '', b2b_image_url: p.b2b_image_url ?? '', sub_images: p.sub_images ?? [], detail_images: p.detail_images ?? [], detail_link: p.detail_link ?? '', sku: p.sku ?? '', stock: String(p.stock), is_active: p.is_active, is_b2b_active: p.is_b2b_active ?? false, is_trial_available: p.is_trial_available ?? false, sort_order: String(p.sort_order), options: opts, youtube_urls: p.youtube_urls ?? [], use_default_shipping: p.use_default_shipping ?? true, shipping_fee: p.shipping_fee != null ? String(p.shipping_fee) : '', shipping_type: p.shipping_type ?? 'default' });
     setShowProductForm(true);
   }
   function toggleProductCategory(catId: string) {
@@ -439,12 +444,15 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       const cleanYt = pf.youtube_urls.filter(u => u.trim());
       const ytVal = cleanYt.length > 0 ? cleanYt : null;
       const shipFee = pf.use_default_shipping ? null : (Number(pf.shipping_fee) || 0);
+      const channelVal: 'member' | 'b2b' | 'both' = formChannel === 'both' ? (pf.is_b2b_active ? 'both' : 'member') : formChannel;
       const common = {
         name: pf.name.trim(), category: primaryCat?.name ?? '', category_id: primaryCat?.id ?? null,
         category_ids: catIdsVal,
         original_price: Number(pf.original_price) || 0, club_price: Number(pf.club_price) || 0,
         b2b_price: pf.b2b_price.trim() ? Number(pf.b2b_price) : null,
-        image_url: pf.image_url.trim() || null, sub_images: subVal, detail_images: detailVal, sku: pf.sku.trim() || null,
+        image_url: pf.image_url.trim() || null,
+        b2b_image_url: pf.b2b_image_url.trim() || null,
+        sub_images: subVal, detail_images: detailVal, sku: pf.sku.trim() || null,
         stock: Number(pf.stock) || 0, sort_order: Number(pf.sort_order) || 0,
         detail_link: pf.detail_link.trim() || null,
         options: cleanOptions,
@@ -452,9 +460,10 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         use_default_shipping: pf.use_default_shipping,
         shipping_fee: shipFee,
         shipping_type: pf.shipping_type,
+        channel: channelVal,
       };
-      if (editProduct) await updateProduct(editProduct.id, { ...common, description: pf.description.trim() || null, is_active: pf.is_active, is_b2b_active: pf.is_b2b_active, is_trial_available: pf.is_trial_available });
-      else await createProduct({ ...common, description: pf.description.trim() || undefined, is_b2b_active: pf.is_b2b_active, is_trial_available: pf.is_trial_available });
+      if (editProduct) await updateProduct(editProduct.id, { ...common, description: pf.description.trim() || null, is_active: pf.is_active, is_b2b_active: channelVal !== 'member', is_trial_available: pf.is_trial_available });
+      else await createProduct({ ...common, description: pf.description.trim() || undefined, is_b2b_active: channelVal !== 'member', is_trial_available: pf.is_trial_available });
       setShowProductForm(false); refresh();
     } finally { setBusy(false); }
   }
@@ -467,7 +476,8 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       name: `${p.name} (복사)`, category: primaryCat?.name ?? '', category_id: primaryCat?.id ?? null,
       category_ids: catIds.length > 0 ? catIds : null,
       original_price: p.original_price, club_price: p.club_price, b2b_price: p.b2b_price ?? undefined,
-      image_url: p.image_url, sub_images: p.sub_images ?? undefined, detail_images: p.detail_images ?? undefined,
+      channel: p.channel,
+      image_url: p.image_url, b2b_image_url: p.b2b_image_url ?? undefined, sub_images: p.sub_images ?? undefined, detail_images: p.detail_images ?? undefined,
       sku: p.sku ?? undefined, stock: p.stock, sort_order: products.length,
       detail_link: p.detail_link ?? undefined,
       options: p.options ?? null,
@@ -1403,7 +1413,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                   className="input-field h-9 w-56 pl-9 text-sm"
                 />
               </div>
-              <button onClick={openCreateProduct} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
+              <button onClick={() => openCreateProduct('member')} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
             </div>
           </div>
 
@@ -1431,11 +1441,27 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                 <Field label="회원가 (원)"><input required type="number" value={pf.club_price} onChange={e => setPf({ ...pf, club_price: e.target.value })} placeholder="69000" className="input-field" /></Field>
                 <Field label="B2B 판매가 (원)"><input type="number" value={pf.b2b_price} onChange={e => setPf({ ...pf, b2b_price: e.target.value })} placeholder="비워두면 회원가와 동일" className="input-field" /></Field>
                 <div className="md:col-span-2">
-                  <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={pf.is_b2b_active} onChange={e => setPf({ ...pf, is_b2b_active: e.target.checked })} className="h-4 w-4 rounded border-navy-700" /> B2B 사업자몰 판매 (승인된 사업자에게만 노출)</label>
+                  <Field label="판매 몰">
+                    {editProduct ? (
+                      <select value={formChannel} onChange={e => setFormChannel(e.target.value as 'member' | 'b2b' | 'both')} className="input-field">
+                        <option value="member">멤버쉽몰 전용</option>
+                        <option value="b2b">사업자몰 전용</option>
+                        <option value="both">두 몰 모두 판매</option>
+                      </select>
+                    ) : (
+                      <div className="input-field bg-slate-50 text-sm text-slate-600">{formChannel === 'member' ? '멤버쉽몰 전용 (구독 회원에게만 노출)' : '사업자몰 전용 (승인된 사업자에게만 노출)'}</div>
+                    )}
+                  </Field>
+                  <p className="mt-1 text-[10px] text-slate-400">상품 등록 위치(상품 관리 / B2B 상품관리)에 따라 판매 몰이 결정됩니다. 두 몰에 모두 팔려면 각 몰에 각각 등록해 주세요.</p>
                 </div>
                 <div className="md:col-span-2"><Field label="상품 설명"><textarea value={pf.description} onChange={e => setPf({ ...pf, description: e.target.value })} rows={3} className="input-field resize-none" /></Field></div>
                 <div className="md:col-span-2">
-                  <ImageUpload label="대표 이미지" value={pf.image_url} onChange={(url) => setPf({ ...pf, image_url: url })} />
+                  <ImageUpload label="대표 이미지 (멤버쉽몰)" value={pf.image_url} onChange={(url) => setPf({ ...pf, image_url: url })} />
+                  <p className="mt-1 text-[10px] text-slate-400">멤버쉽몰 상품 목록과 상세페이지에 표시됩니다.</p>
+                </div>
+                <div className="md:col-span-2">
+                  <ImageUpload label="B2B 대표 이미지 (사업자몰)" value={pf.b2b_image_url} onChange={(url) => setPf({ ...pf, b2b_image_url: url })} />
+                  <p className="mt-1 text-[10px] text-slate-400">사업자몰 전용 이미지입니다. 멤버쉽몰 대표 이미지와 별도로 관리되며, 비워 두면 멤버쉽몰 대표 이미지가 표시됩니다.</p>
                 </div>
                 <div className="md:col-span-2">
                   <label className="mb-1.5 block text-xs font-medium text-slate-400">서브 이미지 (최대 6장)</label>
@@ -1543,11 +1569,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
           )}
 
           {/* Product list */}
-          {filteredProducts.length > 0 && (
-            <label className="flex items-center gap-2 text-sm text-slate-500"><input type="checkbox" checked={productSelectedIds.size === filteredProducts.length} onChange={() => setProductSelectedIds(productSelectedIds.size === filteredProducts.length ? new Set() : new Set(filteredProducts.map(p => p.id)))} className="h-4 w-4 rounded" /> 전체 선택</label>
+          {memberProducts.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-slate-500"><input type="checkbox" checked={productSelectedIds.size === memberProducts.length} onChange={() => setProductSelectedIds(productSelectedIds.size === memberProducts.length ? new Set() : new Set(memberProducts.map(p => p.id)))} className="h-4 w-4 rounded" /> 전체 선택</label>
           )}
           <div className="space-y-3">
-            {filteredProducts.map((p) => {
+            {memberProducts.map((p) => {
               const idx = products.indexOf(p);
               const discount = calcDiscountRate(p.original_price, p.club_price);
               const productCatIds = p.category_ids && p.category_ids.length > 0 ? p.category_ids : (p.category_id ? [p.category_id] : []);
@@ -1575,6 +1601,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                           {p.detail_link && <a href={p.detail_link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-0.5 text-cyan hover:underline"><ExternalLink className="h-3 w-3" /> 원본 보기</a>}
                           {!p.is_active && <span className="text-red-400">판매 중단</span>}
                           {p.is_trial_available && <span className="inline-flex items-center gap-0.5 rounded-full border border-gold/40 bg-gold/5 px-2 py-0.5 font-medium text-gold-light"><Gift className="h-3 w-3" /> 체험단</span>}
+                          {p.channel === 'both' && <span className="text-slate-600">멤버쉽몰+사업자몰 공용</span>}
                         </div>
                       </div>
                     </div>
@@ -1588,11 +1615,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                 </div>
               );
             })}
-            {filteredProducts.length === 0 && (
+            {memberProducts.length === 0 && (
               <div className="card-surface grid place-items-center py-16 text-center">
                 <Package className="mb-3 h-10 w-10 text-slate-700" />
                 <p className="text-sm text-slate-500">{productSearch.trim() ? '검색 결과가 없습니다.' : '등록된 상품이 없습니다.'}</p>
-                {!productSearch.trim() && <button onClick={openCreateProduct} className="btn-primary mt-4 px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 첫 상품 등록</button>}
+                {!productSearch.trim() && <button onClick={() => openCreateProduct('member')} className="btn-primary mt-4 px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 첫 상품 등록</button>}
               </div>
             )}
           </div>
@@ -1603,11 +1630,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       {tab === 'b2b_products' && (
         <div className="space-y-4">
           <div className="rounded-lg border border-cyan/30 bg-cyan/5 px-4 py-3 text-xs text-slate-600">
-            B2B 사업자몰에 노출되는 상품을 관리합니다. 승인된 사업자 회원만 사업자몰에 접근할 수 있으며, B2B 판매가가 없는 상품은 회원가와 동일한 가격으로 판매됩니다.
+            B2B 사업자몰에 노출되는 상품을 관리합니다. 승인된 사업자 회원만 사업자몰에 접근할 수 있습니다. 여기서 등록한 상품은 멤버쉽몰에는 노출되지 않으며, B2B 판매가를 비우면 회원가와 동일한 가격으로 판매됩니다.
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 상품 관리 <span className="ml-1 text-xs font-normal text-slate-500">({products.filter(p => p.is_b2b_active).length}개)</span></h2>
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">B2B 상품 관리 <span className="ml-1 text-xs font-normal text-slate-500">({b2bProducts.length}개)</span></h2>
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -1618,18 +1645,19 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                   className="input-field h-9 w-56 pl-9 text-sm"
                 />
               </div>
-              <button onClick={openCreateProduct} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
+              <button onClick={() => openCreateProduct('b2b')} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
             </div>
           </div>
 
           <div className="space-y-3">
-            {filteredProducts.filter(p => p.is_b2b_active).map((p) => {
+            {b2bProducts.map((p) => {
               const b2bPrice = p.b2b_price ?? p.club_price;
               const b2bDiscount = calcDiscountRate(p.original_price, b2bPrice);
+              const b2bImage = p.b2b_image_url ?? p.image_url;
               return (
                 <div key={p.id} className="card-surface flex flex-wrap items-start justify-between gap-3 p-4">
                   <div className="flex items-start gap-3">
-                    {p.image_url ? <img src={p.image_url} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <div className="grid h-12 w-12 place-items-center rounded-lg bg-navy-800"><Package className="h-5 w-5 text-slate-600" /></div>}
+                    {b2bImage ? <img src={b2bImage} alt="" className="h-12 w-12 rounded-lg object-cover" /> : <div className="grid h-12 w-12 place-items-center rounded-lg bg-navy-800"><Package className="h-5 w-5 text-slate-600" /></div>}
                     <div>
                       <h3 className="font-gothic text-base font-semibold text-slate-800">{p.name}</h3>
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -1649,11 +1677,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                 </div>
               );
             })}
-            {filteredProducts.filter(p => p.is_b2b_active).length === 0 && (
+            {b2bProducts.length === 0 && (
               <div className="card-surface grid place-items-center py-16 text-center">
                 <Package className="mb-3 h-10 w-10 text-slate-700" />
-                <p className="text-sm text-slate-500">B2B 사업자몰에 노출 중인 상품이 없습니다.</p>
-                <p className="mt-1 text-xs text-slate-600">상품 수정 화면에서 "B2B 사업자몰 판매"를 체크하면 사업자몰에 노출됩니다.</p>
+                <p className="text-sm text-slate-500">{productSearch.trim() ? '검색 결과가 없습니다.' : '사업자몰에 등록된 상품이 없습니다.'}</p>
+                {!productSearch.trim() && <button onClick={() => openCreateProduct('b2b')} className="btn-primary mt-4 px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 첫 상품 등록</button>}
               </div>
             )}
           </div>

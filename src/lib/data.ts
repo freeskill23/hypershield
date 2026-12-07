@@ -444,7 +444,7 @@ export async function createOrder(
       order_id: (order as any).id,
       product_id: item.product_id,
       product_name: optionLabel ? `${item.product?.name ?? '알 수 없는 상품'} (${optionLabel})` : (item.product?.name ?? '알 수 없는 상품'),
-      product_image: item.product?.image_url ?? null,
+      product_image: item.product?.b2b_image_url ?? item.product?.image_url ?? null,
       quantity: item.quantity,
       unit_price: (item.product?.club_price ?? 0) + optionAdd,
       original_price: item.product?.original_price ?? 0,

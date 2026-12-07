@@ -10,6 +10,8 @@ export type BillingPeriod = 'monthly' | 'annual';
 
 export type ShopChannel = 'member' | 'b2b';
 
+export type ProductChannel = 'member' | 'b2b' | 'both';
+
 export type B2BStatus = 'none' | 'requested' | 'approved' | 'rejected';
 
 export interface Profile {
@@ -77,6 +79,7 @@ export interface Product {
   club_price: number;
   description: string | null;
   image_url: string | null;
+  b2b_image_url: string | null;
   sub_images: string[] | null;
   detail_images: string[] | null;
   sku: string | null;
@@ -92,6 +95,7 @@ export interface Product {
   shipping_type: string;
   b2b_price: number | null;
   is_b2b_active: boolean;
+  channel: ProductChannel;
   created_at: string;
 }
 

@@ -82,8 +82,8 @@ export default function Cart({ cartItems, channel, onBack, onCheckout, onRefresh
                 <div key={item.id} className="card-surface p-4">
                   <div className="flex gap-4">
                     <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg bg-navy-900">
-                      {product.image_url ? (
-                        <img src={product.image_url} alt="" className="h-full w-full object-cover" />
+                      {product.b2b_image_url ?? product.image_url ? (
+                        <img src={product.b2b_image_url ?? product.image_url!} alt="" className="h-full w-full object-cover" />
                       ) : (
                         <div className="grid h-full w-full place-items-center">
                           <Package className="h-6 w-6 text-slate-700" />

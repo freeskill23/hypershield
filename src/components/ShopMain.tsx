@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2 } from 'lucide-react';
-import { Product, Category, BillingPeriod, ShopChannel } from '../lib/types';
+import { Product, ProductChannel, Category, BillingPeriod, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
 
 interface Props {
@@ -36,14 +36,15 @@ export default function ShopMain({
 }: Props) {
   const [search, setSearch] = useState('');
 
-  // B2B몰에서는 B2B 판매 중인 상품만, 멤버쉽몰에서는 기존 상품 표시
+  // B2B몰은 사업자몰 상품(channel 'b2b'|'both')만, 멤버쉽몰은 멤버쉽 상품('member'|'both') 표시
   const channelProducts = useMemo(() => {
-    if (channel === 'b2b') return products.filter((p) => p.is_b2b_active);
-    return products;
+    if (channel === 'b2b') return products.filter((p) => (p.channel ?? 'both') !== 'member' && (p.is_b2b_active ?? false));
+    return products.filter((p) => (p.channel ?? 'both') !== 'b2b');
   }, [products, channel]);
 
   // B2B몰에서는 B2B 판매가(b2b_price)를 판매가로 사용
   const sellPrice = (p: Product) => channel === 'b2b' ? (p.b2b_price ?? p.club_price) : p.club_price;
+  const productImage = (p: Product): string | undefined => (channel === 'b2b' ? (p.b2b_image_url ?? p.image_url) : p.image_url) ?? undefined;
 
   const visibleCategories = useMemo(() => {
     return categories.filter(cat => {
@@ -201,9 +202,9 @@ export default function ShopMain({
                 className="card-surface group overflow-hidden text-left transition hover:border-cyan/40 hover:shadow-card-lg"
               >
                 <div className="relative aspect-square overflow-hidden bg-navy-900">
-                  {product.image_url ? (
+                  {productImage(product) ? (
                     <img
-                      src={product.image_url}
+                      src={productImage(product)}
                       alt={product.name}
                       className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                     />

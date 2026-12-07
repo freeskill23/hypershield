@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { adminSupabase, isAdminSupabaseConfigured } from './adminSupabase';
 import {
   Profile, SubscriptionPlan, Category, Product, ProductOption, Order, OrderItem, Post, Setting, Inquiry, Review, TrialApplication,
-  B2BApplication, B2BApplicationStatus,
+  B2BApplication, B2BApplicationStatus, ProductChannel,
 } from './types';
 
 function useAdminCollection<T>(
@@ -127,11 +127,12 @@ export async function updateSetting(key: string, value: string) {
 export async function createProduct(input: {
   name: string; category: string; category_id?: string | null; category_ids?: string[] | null;
   original_price: number; club_price: number; b2b_price?: number | null; description?: string;
-  image_url?: string | null; sub_images?: string[] | null; detail_images?: string[] | null;
+  image_url?: string | null; b2b_image_url?: string | null; sub_images?: string[] | null; detail_images?: string[] | null;
   sku?: string | null; stock?: number; sort_order?: number;
   detail_link?: string | null; options?: ProductOption[] | null;
   youtube_urls?: string[] | null;
   use_default_shipping?: boolean; shipping_fee?: number | null; shipping_type?: string;
+  channel?: ProductChannel;
   is_trial_available?: boolean;
   is_b2b_active?: boolean;
 }): Promise<Product | null> {
@@ -142,7 +143,7 @@ export async function createProduct(input: {
     original_price: input.original_price, club_price: input.club_price,
     b2b_price: input.b2b_price ?? null,
     is_b2b_active: input.is_b2b_active ?? false,
-    description: input.description || null, image_url: input.image_url ?? null,
+    description: input.description || null, image_url: input.image_url ?? null, b2b_image_url: input.b2b_image_url ?? null,
     sub_images: input.sub_images ?? null, detail_images: input.detail_images ?? null,
     sku: input.sku ?? null, stock: input.stock ?? 100, sort_order: input.sort_order ?? 0, is_active: true,
     detail_link: input.detail_link ?? null,
@@ -151,6 +152,7 @@ export async function createProduct(input: {
     use_default_shipping: input.use_default_shipping ?? true,
     shipping_fee: input.shipping_fee ?? null,
     shipping_type: input.shipping_type ?? 'default',
+    channel: input.channel ?? 'both',
     is_trial_available: input.is_trial_available ?? false,
   }).select().single();
   if (error) { console.error('create product error', error); return null; }

@@ -88,7 +88,7 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
   const sellPrice = channel === 'b2b' ? (product.b2b_price ?? product.club_price) : product.club_price;
   const sellDiscount = calcDiscountRate(product.original_price, sellPrice);
   const allImages = [
-    product.image_url,
+    channel === 'b2b' ? (product.b2b_image_url ?? product.image_url) : product.image_url,
     ...(product.sub_images ?? []),
   ].filter(Boolean) as string[];
 
