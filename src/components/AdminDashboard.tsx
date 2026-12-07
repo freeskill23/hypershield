@@ -1330,94 +1330,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         </div>
       )}
 
-      {/* ── Products ── */}
-      {tab === 'products' && (
-        <div className="space-y-4">
-          {/* Categories */}
-          <div className="card-surface p-4">
-            <div className="mb-3 flex items-center gap-2 font-gothic text-sm font-semibold text-slate-700"><Tag className="h-4 w-4 text-cyan" /> 카테고리 관리 <span className="text-xs font-normal text-slate-500">· 드래그하여 순서 변경</span></div>
-            <div className="flex flex-wrap items-start gap-2">
-              {categories.map((c, idx) => (
-                <div key={c.id} className="flex flex-col gap-1.5 rounded-lg border border-navy-700 p-2" draggable onDragStart={e => { e.dataTransfer.setData('text/plain', String(idx)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain'), 10); if (!isNaN(from)) handleMoveCategory(from, idx); }}>
-                  {editCatId === c.id ? (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center gap-1">
-                        <input value={editCatName} onChange={e => setEditCatName(e.target.value)}
-                          onKeyDown={e => { if (e.key === 'Enter') handleRenameCategory(c); if (e.key === 'Escape') { setEditCatId(null); setEditCatName(''); setEditCatGrades(new Set()); } }}
-                          autoFocus className="input-field h-7 w-28 px-2 py-1 text-xs" />
-                        <button onClick={() => handleRenameCategory(c)} className="text-xs text-cyan hover:underline">저장</button>
-                        <button onClick={() => { setEditCatId(null); setEditCatName(''); setEditCatGrades(new Set()); }} className="text-slate-500 hover:text-slate-600"><XCircle className="h-3.5 w-3.5" /></button>
-                      </div>
-                      <div className="flex flex-wrap gap-1">
-                        {activePlans.map(pl => (
-                          <label key={pl.id} className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-medium transition ${editCatGrades.has(pl.tier) ? 'border-cyan bg-cyan/10 text-cyan' : 'border-navy-700 text-slate-500 hover:text-slate-700'}`}>
-                            <input type="checkbox" checked={editCatGrades.has(pl.tier)} onChange={() => toggleEditCatGrade(pl.tier)} className="hidden" />
-                            {pl.name}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-1">
-                      <GripVertical className="h-3.5 w-3.5 cursor-grab text-slate-400 hover:text-slate-600" />
-                      <div className="flex flex-col gap-0.5">
-                        <button onClick={() => handleMoveCategory(idx, idx - 1)} disabled={idx === 0} className="text-slate-400 hover:text-cyan disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
-                        <button onClick={() => handleMoveCategory(idx, idx + 1)} disabled={idx === categories.length - 1} className="text-slate-400 hover:text-cyan disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
-                      </div>
-                      <span onClick={() => openEditCategory(c)} className="chip cursor-pointer hover:border-cyan hover:text-cyan">{c.name}</span>
-                      {c.visible_grades && c.visible_grades.length > 0 && (
-                        <span className="text-[10px] text-slate-500">({c.visible_grades.map(t => activePlans.find(p => p.tier === t)?.name ?? t).join(', ')})</span>
-                      )}
-                      <button onClick={() => handleDeleteCategory(c)} className="text-slate-600 hover:text-red-400"><XCircle className="h-3.5 w-3.5" /></button>
-                    </div>
-                  )}
-                </div>
-              ))}
-              {categories.length === 0 && <span className="text-xs text-slate-600">카테고리가 없습니다.</span>}
-            </div>
-            <div className="mt-3 flex flex-col gap-2">
-              <div className="flex gap-2">
-                <input value={newCat} onChange={e => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddCategory(); }} placeholder="새 카테고리 이름" className="input-field h-9 w-48 py-2 text-sm" />
-                <button onClick={handleAddCategory} disabled={!newCat.trim()} className="btn-ghost h-9 px-3 py-2 text-sm"><Plus className="h-4 w-4" /> 추가</button>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-slate-500">공개 등급:</span>
-                {activePlans.map(pl => (
-                  <label key={pl.id} className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition ${newCatGrades.has(pl.tier) ? 'border-cyan bg-cyan/10 text-cyan' : 'border-navy-700 text-slate-500 hover:text-slate-700'}`}>
-                    <input type="checkbox" checked={newCatGrades.has(pl.tier)} onChange={() => toggleNewCatGrade(pl.tier)} className="hidden" />
-                    {pl.name}
-                  </label>
-                ))}
-                {newCatGrades.size === 0 && <span className="text-[10px] text-slate-400">선택 안 함 = 전체 공개</span>}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-gothic text-lg font-semibold text-slate-800">상품 관리</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              {productSelectedIds.size > 0 && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan/30 bg-cyan/5 px-3 py-1.5">
-                  <span className="text-sm font-medium text-cyan">{productSelectedIds.size}개 선택</span>
-                  <button onClick={() => handleBatchTrialToggle(true)} disabled={busy} className="inline-flex items-center gap-1 rounded-md border border-green-500/50 px-2.5 py-1.5 text-xs font-medium text-green-600 hover:bg-green-500/10"><Gift className="h-3.5 w-3.5" /> 체험단 신청 받기</button>
-                  <button onClick={() => handleBatchTrialToggle(false)} disabled={busy} className="inline-flex items-center gap-1 rounded-md border border-slate-400 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"><XCircle className="h-3.5 w-3.5" /> 체험단 신청 끄기</button>
-                  <button onClick={() => setProductSelectedIds(new Set())} className="text-xs text-slate-500 hover:text-slate-700">해제</button>
-                </div>
-              )}
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  value={productSearch}
-                  onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="상품명, SKU, 카테고리 검색..."
-                  className="input-field h-9 w-56 pl-9 text-sm"
-                />
-              </div>
-              <button onClick={() => openCreateProduct('member')} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
-            </div>
-          </div>
-
-          {showProductForm && (
+      {(tab === 'products' || tab === 'b2b_products') && showProductForm && (
             <form onSubmit={handleProductSubmit} className="card-surface space-y-4 p-5">
               <div className="flex items-center justify-between">
                 <h3 className="font-gothic text-base font-semibold text-slate-800">{editProduct ? '상품 수정' : '새 상품 등록'}</h3>
@@ -1566,7 +1479,94 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                 <button type="button" onClick={() => setShowProductForm(false)} className="btn-ghost px-5 py-2.5 text-sm">취소</button>
               </div>
             </form>
-          )}
+      )}
+
+      {/* ── Products ── */}
+      {tab === 'products' && (
+        <div className="space-y-4">
+          {/* Categories */}
+          <div className="card-surface p-4">
+            <div className="mb-3 flex items-center gap-2 font-gothic text-sm font-semibold text-slate-700"><Tag className="h-4 w-4 text-cyan" /> 카테고리 관리 <span className="text-xs font-normal text-slate-500">· 드래그하여 순서 변경</span></div>
+            <div className="flex flex-wrap items-start gap-2">
+              {categories.map((c, idx) => (
+                <div key={c.id} className="flex flex-col gap-1.5 rounded-lg border border-navy-700 p-2" draggable onDragStart={e => { e.dataTransfer.setData('text/plain', String(idx)); }} onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain'), 10); if (!isNaN(from)) handleMoveCategory(from, idx); }}>
+                  {editCatId === c.id ? (
+                    <div className="flex flex-col gap-2">
+                      <div className="flex items-center gap-1">
+                        <input value={editCatName} onChange={e => setEditCatName(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleRenameCategory(c); if (e.key === 'Escape') { setEditCatId(null); setEditCatName(''); setEditCatGrades(new Set()); } }}
+                          autoFocus className="input-field h-7 w-28 px-2 py-1 text-xs" />
+                        <button onClick={() => handleRenameCategory(c)} className="text-xs text-cyan hover:underline">저장</button>
+                        <button onClick={() => { setEditCatId(null); setEditCatName(''); setEditCatGrades(new Set()); }} className="text-slate-500 hover:text-slate-600"><XCircle className="h-3.5 w-3.5" /></button>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {activePlans.map(pl => (
+                          <label key={pl.id} className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-medium transition ${editCatGrades.has(pl.tier) ? 'border-cyan bg-cyan/10 text-cyan' : 'border-navy-700 text-slate-500 hover:text-slate-700'}`}>
+                            <input type="checkbox" checked={editCatGrades.has(pl.tier)} onChange={() => toggleEditCatGrade(pl.tier)} className="hidden" />
+                            {pl.name}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1">
+                      <GripVertical className="h-3.5 w-3.5 cursor-grab text-slate-400 hover:text-slate-600" />
+                      <div className="flex flex-col gap-0.5">
+                        <button onClick={() => handleMoveCategory(idx, idx - 1)} disabled={idx === 0} className="text-slate-400 hover:text-cyan disabled:opacity-30"><ArrowUp className="h-3 w-3" /></button>
+                        <button onClick={() => handleMoveCategory(idx, idx + 1)} disabled={idx === categories.length - 1} className="text-slate-400 hover:text-cyan disabled:opacity-30"><ArrowDown className="h-3 w-3" /></button>
+                      </div>
+                      <span onClick={() => openEditCategory(c)} className="chip cursor-pointer hover:border-cyan hover:text-cyan">{c.name}</span>
+                      {c.visible_grades && c.visible_grades.length > 0 && (
+                        <span className="text-[10px] text-slate-500">({c.visible_grades.map(t => activePlans.find(p => p.tier === t)?.name ?? t).join(', ')})</span>
+                      )}
+                      <button onClick={() => handleDeleteCategory(c)} className="text-slate-600 hover:text-red-400"><XCircle className="h-3.5 w-3.5" /></button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {categories.length === 0 && <span className="text-xs text-slate-600">카테고리가 없습니다.</span>}
+            </div>
+            <div className="mt-3 flex flex-col gap-2">
+              <div className="flex gap-2">
+                <input value={newCat} onChange={e => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleAddCategory(); }} placeholder="새 카테고리 이름" className="input-field h-9 w-48 py-2 text-sm" />
+                <button onClick={handleAddCategory} disabled={!newCat.trim()} className="btn-ghost h-9 px-3 py-2 text-sm"><Plus className="h-4 w-4" /> 추가</button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs text-slate-500">공개 등급:</span>
+                {activePlans.map(pl => (
+                  <label key={pl.id} className={`cursor-pointer rounded-md border px-2.5 py-1 text-xs font-medium transition ${newCatGrades.has(pl.tier) ? 'border-cyan bg-cyan/10 text-cyan' : 'border-navy-700 text-slate-500 hover:text-slate-700'}`}>
+                    <input type="checkbox" checked={newCatGrades.has(pl.tier)} onChange={() => toggleNewCatGrade(pl.tier)} className="hidden" />
+                    {pl.name}
+                  </label>
+                ))}
+                {newCatGrades.size === 0 && <span className="text-[10px] text-slate-400">선택 안 함 = 전체 공개</span>}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">상품 관리</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {productSelectedIds.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-cyan/30 bg-cyan/5 px-3 py-1.5">
+                  <span className="text-sm font-medium text-cyan">{productSelectedIds.size}개 선택</span>
+                  <button onClick={() => handleBatchTrialToggle(true)} disabled={busy} className="inline-flex items-center gap-1 rounded-md border border-green-500/50 px-2.5 py-1.5 text-xs font-medium text-green-600 hover:bg-green-500/10"><Gift className="h-3.5 w-3.5" /> 체험단 신청 받기</button>
+                  <button onClick={() => handleBatchTrialToggle(false)} disabled={busy} className="inline-flex items-center gap-1 rounded-md border border-slate-400 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100"><XCircle className="h-3.5 w-3.5" /> 체험단 신청 끄기</button>
+                  <button onClick={() => setProductSelectedIds(new Set())} className="text-xs text-slate-500 hover:text-slate-700">해제</button>
+                </div>
+              )}
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  value={productSearch}
+                  onChange={(e) => setProductSearch(e.target.value)}
+                  placeholder="상품명, SKU, 카테고리 검색..."
+                  className="input-field h-9 w-56 pl-9 text-sm"
+                />
+              </div>
+              <button onClick={() => openCreateProduct('member')} className="btn-primary px-4 py-2 text-sm"><Plus className="h-4 w-4" /> 상품 등록</button>
+            </div>
+          </div>
 
           {/* Product list */}
           {memberProducts.length > 0 && (
