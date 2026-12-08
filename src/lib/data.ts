@@ -398,7 +398,9 @@ export async function createOrder(
   if (!isSupabaseConfigured || !supabase) return null;
 
   const itemsTotal = items.reduce((sum, item) => {
-    const base = item.product?.club_price ?? 0;
+    const base = shipping.channel === 'b2b'
+      ? (item.product?.b2b_price ?? item.product?.club_price ?? 0)
+      : (item.product?.club_price ?? 0);
     const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
     return sum + (base + optionAdd) * item.quantity;
   }, 0);
@@ -440,13 +442,18 @@ export async function createOrder(
     const optionLabel = item.selected_options && item.selected_options.length > 0
       ? item.selected_options.map(o => `${o.name}: ${o.value}`).join(', ')
       : null;
+    const unitPrice = shipping.channel === 'b2b'
+      ? (item.product?.b2b_price ?? item.product?.club_price ?? 0)
+      : (item.product?.club_price ?? 0);
     return {
       order_id: (order as any).id,
       product_id: item.product_id,
       product_name: optionLabel ? `${item.product?.name ?? '알 수 없는 상품'} (${optionLabel})` : (item.product?.name ?? '알 수 없는 상품'),
-      product_image: item.product?.b2b_image_url ?? item.product?.image_url ?? null,
+      product_image: shipping.channel === 'b2b'
+        ? (item.product?.b2b_image_url ?? item.product?.image_url ?? null)
+        : (item.product?.image_url ?? null),
       quantity: item.quantity,
-      unit_price: (item.product?.club_price ?? 0) + optionAdd,
+      unit_price: unitPrice + optionAdd,
       original_price: item.product?.original_price ?? 0,
     };
   });
@@ -455,7 +462,7 @@ export async function createOrder(
   if (itemsError) console.error('create order items error', itemsError);
 
   if (!skipClearCart) {
-    await clearCart(userId);
+    await clearCart(userId, shipping.channel ?? 'member');
   }
 
   return order as Order;

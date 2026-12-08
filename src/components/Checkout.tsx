@@ -261,18 +261,8 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
           onComplete();
           return;
         }
-        // PortOne SDK returned success (no error code), but server verification timed out.
-        // The webhook will update the order to paid asynchronously.
-        // Mark as paid optimistically so the user doesn't see a false failure.
-        if (response && !response.code) {
-          await updateOrderStatus(order.id, 'paid');
-          await clearCart(userId, channel);
-          onComplete();
-          return;
-        }
-        // Verification genuinely failed and SDK didn't confirm success — cancel stale order
-        await cancelStalePendingOrder(order.id);
-        setError(verifyError || '결제 확인에 실패했습니다. 관리자에게 문의해 주세요.');
+        // 결제창 성공만으로는 주문을 완료하지 않고 서버 검증 결과를 기다린다.
+        setError(verifyError || '카드 결제는 완료되었지만 주문 확인이 지연되고 있습니다. 잠시 후 다시 확인해 주세요.');
         return;
       } else {
         const order = await createOrder(userId, checkoutItems, {
