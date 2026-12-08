@@ -124,9 +124,24 @@ function Shell() {
     (async () => {
       const pending = await getMyPendingCardOrders();
       for (const order of pending) {
-        if (cancelled) return;
-        const result = await confirmOrderPayment(order.id, order.portone_payment_id);
-        if (result.ok) ordersHook.refresh();
+        let confirmed = false;
+        for (let attempt = 0; attempt < 8; attempt += 1) {
+          if (cancelled) return;
+          if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(3000 * attempt, 12000)));
+          const result = await confirmOrderPayment(order.id, order.portone_payment_id);
+          if (result.ok) {
+            confirmed = true;
+            break;
+          }
+        }
+        if (confirmed) {
+          ordersHook.refresh();
+          if (window.location.hash === '#checkout') {
+            setBuyNowItem(null);
+            setRoute({ name: 'mypage' });
+            window.history.replaceState({}, '', '#mypage');
+          }
+        }
       }
     })();
     return () => { cancelled = true; };
