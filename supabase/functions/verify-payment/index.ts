@@ -83,8 +83,8 @@ Deno.serve(async (req: Request) => {
     let paidPayment: any = null;
     let lastError = "";
 
-    for (let attempt = 0; attempt < 8 && !paidPayment; attempt++) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(2000 * (attempt + 1), 15000)));
+    for (let attempt = 0; attempt < 4 && !paidPayment; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(2000 * attempt, 6000)));
       try {
         const verifyRes = await fetch(
           `https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}`,
