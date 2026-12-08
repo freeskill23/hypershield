@@ -5,7 +5,7 @@ import type { PaymentResponse } from '@portone/browser-sdk/v2';
 // We embed fallback values so the build works even when .env is not present
 // at build time, mirroring the supabase.ts fallback pattern.
 const FALLBACK_STORE_ID = 'store-11f4c1d7-6284-4f3a-85ba-eaef0cd6d858';
-const FALLBACK_CHANNEL_KEY = 'channel-key-6a54b6b2-756b-4cf6-a5af-8fc0e33baa19';
+const FALLBACK_CHANNEL_KEY = 'channel-key-b761d783-fb38-4e6c-97d3-e065270bfcd3';
 
 const STORE_ID = (import.meta.env.VITE_PORTONE_STORE_ID as string | undefined) || FALLBACK_STORE_ID;
 const CHANNEL_KEY = (import.meta.env.VITE_PORTONE_CHANNEL_KEY as string | undefined) || FALLBACK_CHANNEL_KEY;
