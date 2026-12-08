@@ -11,39 +11,18 @@ const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
 const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const portoneApiSecret = Deno.env.get("PORTONE_API_SECRET") ?? "";
-const portoneStoreId = Deno.env.get("VITE_PORTONE_STORE_ID") ?? Deno.env.get("PORTONE_STORE_ID") ?? "";
 
-// PortOne V2 API requires a short-lived HS256 JWT signed with the API secret
-// ("Authorization: PortOne <secret>" no longer works — returns 401).
-function base64UrlEncode(data: Uint8Array | string): string {
-  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-
-async function portoneToken(): Promise<string> {
-  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const now = Math.floor(Date.now() / 1000);
-  const payload = base64UrlEncode(JSON.stringify({
-    iss: portoneStoreId || "store-11f4c1d7-6284-4f3a-85ba-eaef0cd6d858",
-    sub: portoneApiSecret,
-    iat: now - 60,
-    exp: now + 10 * 60,
-  }));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(portoneApiSecret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
-  return `${header}.${payload}.${base64UrlEncode(new Uint8Array(sig))}`;
-}
-
-async function portoneHeaders(): Promise<Record<string, string>> {
-  return { "Authorization": `Bearer ${await portoneToken()}` };
+async function portoneAccessToken(): Promise<string> {
+  const response = await fetch("https://api.portone.io/login/api-secret", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ apiSecret: portoneApiSecret }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || typeof body?.accessToken !== "string") {
+    throw new Error(`PortOne 인증 실패 (${response.status})`);
+  }
+  return body.accessToken;
 }
 
 type BillingPeriod = "monthly" | "annual";
@@ -133,23 +112,32 @@ Deno.serve(async (req: Request) => {
     let portoneAuthFailed = false;
     let verifiedAmount: number | null = null;
 
+    let portoneAccessTokenValue = "";
     if (portoneApiSecret) {
+      try {
+        portoneAccessTokenValue = await portoneAccessToken();
+      } catch {
+        portoneAuthFailed = true;
+      }
+    }
+
+    if (portoneAccessTokenValue) {
       for (let attempt = 0; attempt < 8 && !portoneVerified; attempt++) {
         try {
           if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
           const paymentResponse = await fetch(
             `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
-            { headers: await portoneHeaders() },
+            { headers: { Authorization: `Bearer ${portoneAccessTokenValue}` } },
           );
           if (paymentResponse.status === 401 || paymentResponse.status === 403) {
             portoneAuthFailed = true;
             break;
           }
           const payment = await paymentResponse.json().catch(() => null);
-          const paidAmount = payment?.amount?.total;
+          const paidAmount = Number(payment?.amount?.total);
           if (paymentResponse.ok && payment?.status === "PAID") {
             portoneVerified = true;
-            verifiedAmount = typeof paidAmount === "number" ? paidAmount : null;
+            verifiedAmount = Number.isFinite(paidAmount) ? paidAmount : null;
           }
         } catch {
           // 재시도 루프에서 계속
@@ -157,7 +145,7 @@ Deno.serve(async (req: Request) => {
       }
     }
 
-    if (portoneVerified && verifiedAmount !== null && verifiedAmount !== expectedAmount) {
+    if (portoneVerified && (verifiedAmount === null || verifiedAmount !== Number(expectedAmount))) {
       return json({ error: "결제 금액이 일치하지 않습니다. 관리자에게 문의해 주세요." }, 400);
     }
 
@@ -168,14 +156,14 @@ Deno.serve(async (req: Request) => {
       try {
         const retryRes = await fetch(
           `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
-          { headers: await portoneHeaders() },
+          { headers: { Authorization: `Bearer ${portoneAccessTokenValue}` } },
         );
         if (retryRes.ok) {
           const payment = await retryRes.json().catch(() => null);
-          const paidAmount = payment?.amount?.total;
+          const paidAmount = Number(payment?.amount?.total);
           if (payment?.status === "PAID") {
             portoneVerified = true;
-            verifiedAmount = typeof paidAmount === "number" ? paidAmount : null;
+            verifiedAmount = Number.isFinite(paidAmount) ? paidAmount : null;
           }
         }
       } catch {

@@ -7,41 +7,28 @@ const corsHeaders = {
 };
 
 const PORTONE_API_SECRET = Deno.env.get("PORTONE_API_SECRET") ?? "";
-const PORTONE_STORE_ID = Deno.env.get("VITE_PORTONE_STORE_ID") ?? Deno.env.get("PORTONE_STORE_ID") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
+const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 
-// PortOne V2 API requires a short-lived HS256 JWT signed with the API secret
-// ("Authorization: PortOne <secret>" no longer works — returns 401).
-function base64UrlEncode(data: Uint8Array | string): string {
-  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+function json(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
-async function portoneToken(): Promise<string> {
-  const header = base64UrlEncode(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const now = Math.floor(Date.now() / 1000);
-  const payload = base64UrlEncode(JSON.stringify({
-    iss: PORTONE_STORE_ID || "store-11f4c1d7-6284-4f3a-85ba-eaef0cd6d858",
-    sub: PORTONE_API_SECRET,
-    iat: now - 60,
-    exp: now + 10 * 60,
-  }));
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(PORTONE_API_SECRET),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${header}.${payload}`));
-  return `${header}.${payload}.${base64UrlEncode(new Uint8Array(sig))}`;
-}
-
-async function portoneHeaders(): Promise<Record<string, string>> {
-  return { "Authorization": `Bearer ${await portoneToken()}` };
+async function portoneAccessToken(): Promise<string> {
+  const response = await fetch("https://api.portone.io/login/api-secret", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ apiSecret: PORTONE_API_SECRET }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || typeof body?.accessToken !== "string") {
+    throw new Error(`PortOne 인증 실패 (${response.status})`);
+  }
+  return body.accessToken;
 }
 
 Deno.serve(async (req: Request) => {
@@ -50,133 +37,108 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { paymentId, orderId } = await req.json();
+    const authorization = req.headers.get("Authorization");
+    if (!authorization || !SUPABASE_URL || !SUPABASE_ANON_KEY || !SERVICE_ROLE_KEY) {
+      return json({ ok: false, error: "결제를 확인할 수 없습니다." }, 401);
+    }
+
+    const accessToken = authorization.replace(/^Bearer\s+/i, "");
+    const userClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const { data: authData, error: authError } = await userClient.auth.getUser(accessToken);
+    if (authError || !authData.user) {
+      return json({ ok: false, error: "로그인이 필요합니다." }, 401);
+    }
+
+    const body = await req.json();
+    const paymentId = typeof body?.paymentId === "string" ? body.paymentId : "";
+    const orderId = typeof body?.orderId === "string" ? body.orderId : "";
     if (!paymentId || !orderId) {
-      return new Response(
-        JSON.stringify({ ok: false, error: "paymentId와 orderId가 필요합니다." }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return json({ ok: false, error: "결제 정보가 올바르지 않습니다." }, 400);
     }
 
     if (!PORTONE_API_SECRET) {
-      return new Response(
-        JSON.stringify({ ok: false, error: "PortOne API secret이 설정되지 않았습니다." }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return json({ ok: false, error: "결제 검증 설정이 완료되지 않았습니다." }, 500);
     }
 
-    let isPaid = false;
+    const adminClient = createClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    const { data: order, error: orderError } = await adminClient
+      .from("orders")
+      .select("id, user_id, status, total_amount, portone_payment_id")
+      .eq("id", orderId)
+      .maybeSingle();
+
+    if (orderError) {
+      console.error("verify-payment: order lookup failed", orderError);
+      return json({ ok: false, error: "주문 정보를 확인하지 못했습니다." }, 500);
+    }
+    if (!order || order.user_id !== authData.user.id || order.portone_payment_id !== paymentId) {
+      return json({ ok: false, error: "주문 정보를 확인하지 못했습니다." }, 403);
+    }
+    if (order.status === "paid") return json({ ok: true, paid: true, alreadyConfirmed: true });
+    if (order.status !== "pending") {
+      return json({ ok: false, error: "현재 결제할 수 없는 주문 상태입니다." }, 409);
+    }
+
+    const portoneToken = await portoneAccessToken();
+    let paidPayment: any = null;
     let lastError = "";
-    for (let attempt = 0; attempt < 8 && !isPaid; attempt++) {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(2000 * (attempt + 1), 15000)));
+
+    for (let attempt = 0; attempt < 8 && !paidPayment; attempt++) {
+      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(2000 * (attempt + 1), 15000)));
       try {
         const verifyRes = await fetch(
           `https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}`,
-          { method: "GET", headers: await portoneHeaders() },
+          { method: "GET", headers: { Authorization: `Bearer ${portoneToken}` } },
         );
-        if (verifyRes.ok) {
-          const payment = await verifyRes.json();
-          const status = payment?.status;
-          if (status === "PAID") {
-            isPaid = true;
-            break;
+        const payment = await verifyRes.json().catch(() => null);
+        if (verifyRes.ok && payment?.status === "PAID") {
+          const paidAmount = Number(payment?.amount?.total);
+          if (!Number.isFinite(paidAmount) || paidAmount !== Number(order.total_amount)) {
+            return json({ ok: false, error: "결제 금액이 주문 금액과 일치하지 않습니다." }, 409);
           }
-          if (status === "READY" || status === "IN_PROGRESS" || status === "REQUESTED") {
-            lastError = `결제 진행 중 (status: ${status})`;
-            continue;
-          }
-          if (status === "FAILED" || status === "CANCELLED" || status === "REFUNDED") {
-            lastError = `결제 실패 (status: ${status})`;
-            break;
-          }
-          lastError = `알 수 없는 결제 상태: ${status}`;
-        } else {
-          lastError = `PortOne returned ${verifyRes.status}`;
+          paidPayment = payment;
+          break;
         }
-      } catch (e) {
-        lastError = `PortOne API error: ${e.message}`;
+        lastError = verifyRes.ok ? `결제 상태: ${payment?.status ?? "알 수 없음"}` : `PortOne 응답 오류 (${verifyRes.status})`;
+        if (["FAILED", "CANCELLED", "REFUNDED"].includes(payment?.status)) break;
+      } catch (error) {
+        console.error("verify-payment: PortOne lookup failed", error);
+        lastError = "결제 확인 서버에 연결하지 못했습니다.";
       }
     }
 
-    if (!isPaid) {
-      return new Response(
-        JSON.stringify({ ok: false, error: `결제가 완료되지 않았습니다. ${lastError}` }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+    if (!paidPayment) {
+      return json({ ok: false, error: `결제가 아직 확인되지 않았습니다. ${lastError}` }, 400);
     }
 
-    if (SUPABASE_URL && SERVICE_ROLE_KEY) {
-      const adminHeaders = {
-        "Content-Type": "application/json",
-        "apikey": SERVICE_ROLE_KEY,
-        "Authorization": `Bearer ${SERVICE_ROLE_KEY}`,
-      };
+    const { data: updatedOrder, error: updateError } = await adminClient
+      .from("orders")
+      .update({ status: "paid" })
+      .eq("id", orderId)
+      .eq("user_id", authData.user.id)
+      .eq("status", "pending")
+      .select("id")
+      .maybeSingle();
 
-      // Primary: update by order id
-      let updated = false;
-      const res = await fetch(
-        `${SUPABASE_URL}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&status=eq.pending`,
-        {
-          method: "PATCH",
-          headers: { ...adminHeaders, "Prefer": "return=representation" },
-          body: JSON.stringify({ status: "paid" }),
-        },
-      );
-      if (res.ok) {
-        const updatedRows = await res.json().catch(() => []);
-        updated = Array.isArray(updatedRows) && updatedRows.length > 0;
-      } else {
-        console.error("verify-payment: failed to update order by id", res.status, await res.text());
-      }
+    if (updateError) {
+      console.error("verify-payment: order update failed", updateError);
+      return json({ ok: false, error: "결제는 확인되었지만 주문 완료 처리에 실패했습니다." }, 409);
+    }
 
-      // Fallback: update by portone_payment_id (webhook may have used this)
-      if (!updated) {
-        const res2 = await fetch(
-          `${SUPABASE_URL}/rest/v1/orders?portone_payment_id=eq.${encodeURIComponent(paymentId)}&status=eq.pending`,
-          {
-            method: "PATCH",
-            headers: { ...adminHeaders, "Prefer": "return=representation" },
-            body: JSON.stringify({ status: "paid" }),
-          },
-        );
-        if (res2.ok) {
-          const updatedRows2 = await res2.json().catch(() => []);
-          updated = Array.isArray(updatedRows2) && updatedRows2.length > 0;
-        } else {
-          console.error("verify-payment: failed to update order by payment_id", res2.status, await res2.text());
-        }
-      }
-
-      // If still not updated, check if it's already paid (webhook beat us)
-      if (!updated) {
-        const checkRes = await fetch(
-          `${SUPABASE_URL}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}&select=status`,
-          { headers: adminHeaders },
-        );
-        if (checkRes.ok) {
-          const checkRows = await checkRes.json().catch(() => []);
-          if (Array.isArray(checkRows) && checkRows[0]?.status === "paid") {
-            updated = true;
-          }
-        }
-      }
-      if (!updated) {
-        return new Response(
-          JSON.stringify({ ok: false, error: "결제는 완료되었지만 주문 상태를 변경하지 못했습니다. 관리자에게 문의해 주세요." }),
-          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-        );
+    if (!updatedOrder) {
+      const { data: currentOrder } = await adminClient
+        .from("orders")
+        .select("status")
+        .eq("id", orderId)
+        .maybeSingle();
+      if (currentOrder?.status !== "paid") {
+        return json({ ok: false, error: "결제는 확인되었지만 주문 완료 처리에 실패했습니다." }, 409);
       }
     }
 
-    return new Response(
-      JSON.stringify({ ok: true, paid: true }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
-  } catch (e) {
-    console.error("verify-payment error", e);
-    return new Response(
-      JSON.stringify({ ok: false, error: e.message }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-    );
+    return json({ ok: true, paid: true });
+  } catch (error) {
+    console.error("verify-payment error", error);
+    return json({ ok: false, error: "결제 확인 중 문제가 발생했습니다." }, 500);
   }
 });
