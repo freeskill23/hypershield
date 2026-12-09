@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { LogOut, User, ShoppingCart } from 'lucide-react';
+import { LogOut, User, ShoppingCart, Building2 } from 'lucide-react';
 import { AuthProvider, useAuth } from './lib/auth';
 import {
   useProducts, useCategories, useOrders, useUserOrderItems, useProfiles, usePosts,
@@ -12,6 +12,7 @@ import Gatekeeper from './components/Gatekeeper';
 import B2BGatekeeper from './components/B2BGatekeeper';
 import SubscriptionGate from './components/SubscriptionGate';
 import LandingPage from './components/LandingPage';
+import GuestShell from './components/GuestShell';
 import BoardList from './components/BoardList';
 import BoardDetail from './components/BoardDetail';
 import ShopMain from './components/ShopMain';
@@ -82,8 +83,8 @@ function Shell() {
 
   const authReady = !loading && !!profile;
 
-  const productsHook = useProducts(authReady);
-  const categoriesHook = useCategories(authReady);
+  const productsHook = useProducts(true);
+  const categoriesHook = useCategories(true);
   const ordersHook = useOrders(authReady);
   const orderItemsHook = useUserOrderItems(profile?.id, authReady);
   const profilesHook = useProfiles(authReady && profile?.role === 'admin');
@@ -213,8 +214,10 @@ function Shell() {
     const hash = window.location.hash.replace('#', '');
     if (hash === 'board') setRoute({ name: 'board' });
     else if (hash.startsWith('post/')) setRoute({ name: 'post', postId: hash.slice(5) });
-    else if (hash === 'shop' || hash.startsWith('shop/') || hash === 'b2b-apply') setRoute(hashToRoute(hash));
-    else setRoute({ name: 'landing' });
+    else if (hash === 'shop' || hash.startsWith('shop/') || hash === 'b2b-apply'
+      || hash.startsWith('product/') || hash === 'cart' || hash === 'checkout') {
+      setRoute(hashToRoute(hash));
+    } else setRoute({ name: 'landing' });
   }, [profile, showAuth, loading]);
 
   if (loading) {
@@ -233,6 +236,21 @@ function Shell() {
   }
 
   if (!profile) {
+    // 게스트(비회원)도 상품 목록/상세/장바구니/결제 흐름을 이용할 수 있다.
+    if (route.name === 'shop' || route.name === 'product' || route.name === 'cart' || route.name === 'checkout') {
+      return (
+        <ErrorBoundary>
+          <GuestShell
+            route={route}
+            navigate={navigate}
+            products={productsHook.items}
+            categories={categoriesHook.items}
+            settings={settingsHook.items}
+            onEnterAuth={() => setShowAuth(true)}
+          />
+        </ErrorBoundary>
+      );
+    }
     if (route.name === 'board') {
       logPageView('/board');
       return (
@@ -365,6 +383,23 @@ function ShellContent({
           </button>
 
           <div className="flex items-center gap-3">
+            {/* 일반 회원(미구독·사업자 아님)용 상단 진입 버튼 */}
+            {channel === 'member' && profile.subscription_status !== 'active' && profile.b2b_status !== 'approved' && (
+              <>
+                <button
+                  onClick={() => navigate({ name: 'b2b_apply' })}
+                  className="hidden items-center gap-1.5 rounded-lg border border-navy-700 px-3 py-2 text-sm font-medium text-slate-600 transition hover:border-cyan hover:text-cyan sm:flex"
+                >
+                  <Building2 className="h-4 w-4" /> 사업자몰입장하기
+                </button>
+                <button
+                  onClick={onSubscribe}
+                  className="flex items-center gap-1.5 rounded-lg bg-gold px-3 py-2 text-sm font-bold text-white transition hover:opacity-90"
+                >
+                  멤버쉽구독하기
+                </button>
+              </>
+            )}
             <button
               onClick={() => navigate({ name: 'cart' })}
               className={`relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition ${

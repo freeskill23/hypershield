@@ -1130,3 +1130,64 @@ export async function submitTrialReviewUrl(id: string, reviewUrl: string): Promi
   if (error) return { ok: false, error: error.message };
   return { ok: true };
 }
+
+// ============================================================
+// 비회원(게스트) 주문
+// ============================================================
+
+export interface GuestCheckoutInput {
+  items: { product_id: string; quantity: number; selected_options?: SelectedOption[] | null }[];
+  guest_name: string;
+  guest_phone: string;
+  guest_email?: string;
+  recipient_name: string;
+  recipient_phone: string;
+  address: string;
+  address_detail?: string;
+  shipping_message?: string;
+  shipping_fee: number;
+  payment_method: string;
+  payment_id: string;
+}
+
+export async function createGuestOrder(input: GuestCheckoutInput): Promise<{ order_id: string; total_amount: number } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase.rpc('create_guest_order', {
+    p_items: input.items.map((it) => ({
+      product_id: it.product_id,
+      quantity: it.quantity,
+      selected_options: it.selected_options && it.selected_options.length > 0 ? it.selected_options : null,
+    })),
+    p_recipient_name: input.recipient_name,
+    p_recipient_phone: input.recipient_phone,
+    p_guest_name: input.guest_name,
+    p_guest_phone: input.guest_phone,
+    p_guest_email: input.guest_email ?? null,
+    p_address: input.address,
+    p_address_detail: input.address_detail ?? null,
+    p_shipping_message: input.shipping_message ?? null,
+    p_shipping_fee: input.shipping_fee,
+    p_payment_method: input.payment_method,
+    p_payment_id: input.payment_id,
+  });
+  if (error) {
+    console.error('create guest order error', error);
+    throw new Error(error.message);
+  }
+  return data as { order_id: string; total_amount: number };
+}
+
+export async function getGuestOrderStatus(orderId: string, paymentId: string): Promise<{ status: string; total_amount: number } | null> {
+  if (!isSupabaseConfigured || !supabase) return null;
+  const { data, error } = await supabase.rpc('get_guest_order_status', { p_order_id: orderId, p_payment_id: paymentId });
+  if (error) {
+    console.error('get guest order status error', error);
+    return null;
+  }
+  return (data as { status: string; total_amount: number }) ?? null;
+}
+
+export async function cancelGuestOrder(orderId: string, paymentId: string): Promise<void> {
+  if (!isSupabaseConfigured || !supabase) return;
+  await supabase.rpc('cancel_guest_order', { p_order_id: orderId, p_payment_id: paymentId });
+}

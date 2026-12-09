@@ -4,6 +4,7 @@ import { Profile, SubscriptionPlan, BillingPeriod, Setting } from '../lib/types'
 import { formatKRW } from '../lib/format';
 import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
 import { confirmManualSubscriptionPayment, requestBankTransferSubscription, createPendingCardPayment, getSettingValue, getMyPendingCardPayments } from '../lib/data';
+import { ANNUAL_SUBSCRIPTION_ENABLED } from '../lib/flags';
 
 interface Props {
   profile: Profile;
@@ -140,7 +141,7 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
         duration: '1개월',
       });
     }
-    if (plan.annual_price && plan.annual_price > 0) {
+    if (ANNUAL_SUBSCRIPTION_ENABLED && plan.annual_price && plan.annual_price > 0) {
       const savings = plan.monthly_price > 0
         ? plan.monthly_price * 11 - (plan.annual_price as number)
         : undefined;

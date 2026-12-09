@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2 } from 'lucide-react';
 import { Product, ProductChannel, Category, BillingPeriod, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
+import { ANNUAL_SUBSCRIPTION_ENABLED } from '../lib/flags';
 
 interface Props {
   products: Product[];
@@ -42,8 +43,9 @@ export default function ShopMain({
     return products.filter((p) => (p.channel ?? 'both') !== 'b2b');
   }, [products, channel]);
 
-  // B2B몰에서는 B2B 판매가(b2b_price)를 판매가로 사용
-  const sellPrice = (p: Product) => channel === 'b2b' ? (p.b2b_price ?? p.club_price) : p.club_price;
+  // B2B몰은 B2B 판매가, 일반 판매가는 정상가(original_price), 구독자는 멤버쉽가(club_price)
+  const sellPrice = (p: Product) =>
+    channel === 'b2b' ? (p.b2b_price ?? p.original_price) : (hasActiveSubscription ? p.club_price : p.original_price);
   const productImage = (p: Product): string | undefined => (channel === 'b2b' ? (p.b2b_image_url ?? p.image_url) : p.image_url) ?? undefined;
 
   const visibleCategories = useMemo(() => {
@@ -112,7 +114,7 @@ export default function ShopMain({
             </div>
             <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-gold-light" />
           </button>
-        ) : hasActiveSubscription && billingPeriod !== 'annual' ? (
+        ) : hasActiveSubscription && billingPeriod !== 'annual' && ANNUAL_SUBSCRIPTION_ENABLED ? (
           <button
             onClick={onSubscribe}
             className="group relative flex items-center gap-4 overflow-hidden rounded-xl border border-navy-700 bg-gradient-to-r from-navy-900 via-navy-850 to-navy-900 p-5 text-left transition hover:border-gold/40 md:p-6"
@@ -223,26 +225,23 @@ export default function ShopMain({
                   <h3 className="line-clamp-2 text-sm font-medium text-slate-800 transition group-hover:text-cyan">
                     {product.name}
                   </h3>
-                  {hasActiveSubscription || channel === 'b2b' ? (
-                    <div className="mt-2 flex items-baseline gap-1.5">
-                      <span className="font-gothic text-base font-bold text-cyan">
-                        {formatKRW(price)}
+                  <div className="mt-2 flex items-baseline gap-1.5">
+                    <span className="font-gothic text-base font-bold text-cyan">
+                      {formatKRW(price)}
+                    </span>
+                    {!hasActiveSubscription && channel === 'member' && product.club_price < price && (
+                      <span className="text-xs text-slate-500 line-through">
+                        {formatKRW(product.club_price)}
                       </span>
-                      {product.original_price > price && (
-                        <span className="text-xs text-slate-500 line-through">
-                          {formatKRW(product.original_price)}
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="mt-2 flex items-center gap-1.5">
-                      {discount > 0 && (
-                        <span className="rounded-md bg-red-500/90 px-1.5 py-0.5 text-xs font-bold text-white">
-                          {discount}%
-                        </span>
-                      )}
-                      <span className="text-xs text-slate-500">구독 결제 시 할인가</span>
-                    </div>
+                    )}
+                    {hasActiveSubscription && product.original_price > price && (
+                      <span className="text-xs text-slate-500 line-through">
+                        {formatKRW(product.original_price)}
+                      </span>
+                    )}
+                  </div>
+                  {!hasActiveSubscription && channel === 'member' && product.club_price < price && (
+                    <div className="mt-1 text-xs font-medium text-gold-deep">멤버쉽 구독 시 {formatKRW(product.club_price)}</div>
                   )}
                 </div>
               </button>

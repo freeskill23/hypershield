@@ -276,3 +276,32 @@ export interface TrialEligibility {
   max_per_year: number;
   next_eligible_date: string | null;
 }
+
+export interface GuestOrderItem {
+  product_id: string;
+  product_name: string;
+  product_image: string | null;
+  quantity: number;
+  unit_price: number;
+  option_label: string | null;
+}
+
+export interface GuestOrder {
+  id: string;
+  total_amount: number;
+  status: OrderStatus;
+  guest_name: string;
+  guest_phone: string;
+  guest_email: string | null;
+  items: GuestOrderItem[];
+  recipient_name: string;
+  recipient_phone: string;
+  address: string;
+  address_detail: string | null;
+  shipping_message: string | null;
+  shipping_fee: number;
+  payment_method: string;
+  portone_payment_id: string | null;
+  created_at: string;
+  paid_at: string | null;
+}

@@ -1350,9 +1350,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                   </div>
                 </Field>
                 <Field label="SKU"><input value={pf.sku} onChange={e => setPf({ ...pf, sku: e.target.value })} placeholder="SKU-001" className="input-field" /></Field>
-                <Field label="정상가 (원)"><input required type="number" value={pf.original_price} onChange={e => setPf({ ...pf, original_price: e.target.value })} placeholder="89000" className="input-field" /></Field>
-                <Field label="회원가 (원)"><input required type="number" value={pf.club_price} onChange={e => setPf({ ...pf, club_price: e.target.value })} placeholder="69000" className="input-field" /></Field>
-                <Field label="B2B 판매가 (원)"><input type="number" value={pf.b2b_price} onChange={e => setPf({ ...pf, b2b_price: e.target.value })} placeholder="비워두면 회원가와 동일" className="input-field" /></Field>
+                <Field label="일반 판매가 (원)"><input required type="number" value={pf.original_price} onChange={e => setPf({ ...pf, original_price: e.target.value })} placeholder="89000" className="input-field" /></Field>
+                <Field label="멤버쉽 판매가 (원)"><input required type="number" value={pf.club_price} onChange={e => setPf({ ...pf, club_price: e.target.value })} placeholder="69000" className="input-field" /></Field>
+                <Field label="B2B 판매가 (원)"><input type="number" value={pf.b2b_price} onChange={e => setPf({ ...pf, b2b_price: e.target.value })} placeholder="비워두면 일반 판매가와 동일" className="input-field" /></Field>
                 <div className="md:col-span-2">
                   <Field label="판매 몰">
                     {editProduct ? (
@@ -1630,7 +1630,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       {tab === 'b2b_products' && (
         <div className="space-y-4">
           <div className="rounded-lg border border-cyan/30 bg-cyan/5 px-4 py-3 text-xs text-slate-600">
-            B2B 사업자몰에 노출되는 상품을 관리합니다. 승인된 사업자 회원만 사업자몰에 접근할 수 있습니다. 여기서 등록한 상품은 멤버쉽몰에는 노출되지 않으며, B2B 판매가를 비우면 회원가와 동일한 가격으로 판매됩니다.
+            B2B 사업자몰에 노출되는 상품을 관리합니다. 승인된 사업자 회원만 사업자몰에 접근할 수 있습니다. 여기서 등록한 상품은 멤버쉽몰에는 노출되지 않으며, B2B 판매가를 비우면 일반 판매가와 동일한 가격으로 판매됩니다.
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1663,7 +1663,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                         <span>B2B가 {formatKRW(b2bPrice)}</span>
                         {b2bDiscount > 0 && <span className="text-red-400">{b2bDiscount}%</span>}
-                        <span className="text-slate-600">회원가 {formatKRW(p.club_price)}</span>
+                        <span className="text-slate-600">멤버쉽가 {formatKRW(p.club_price)}</span>
                         <span>재고 {p.stock}</span>
                         {!p.is_active && <span className="text-red-400">멤버쉽몰 판매 중단</span>}
                       </div>

@@ -85,7 +85,10 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
   }
 
   const discount = calcDiscountRate(product.original_price, product.club_price);
-  const sellPrice = channel === 'b2b' ? (product.b2b_price ?? product.club_price) : product.club_price;
+  // B2B몰은 B2B 판매가, 구독자는 멤버쉽가, 미구독/비회원은 일반 판매가(정상가)
+  const sellPrice = channel === 'b2b'
+    ? (product.b2b_price ?? product.original_price)
+    : (hasActiveSubscription ? product.club_price : product.original_price);
   const sellDiscount = calcDiscountRate(product.original_price, sellPrice);
   const allImages = [
     channel === 'b2b' ? (product.b2b_image_url ?? product.image_url) : product.image_url,
@@ -210,15 +213,17 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
                 )}
               </>
             ) : (
-              <div className="mt-4 rounded-lg border border-gold/30 bg-gold/5 px-4 py-3">
-                <div className="flex items-center gap-2">
-                  {discount > 0 && (
-                    <span className="rounded-md bg-red-500/90 px-2 py-0.5 text-sm font-bold text-white">{discount}%</span>
+              <>
+                <div className="mt-4 flex items-baseline gap-3">
+                  <span className="font-gothic text-2xl font-bold text-cyan">{formatKRW(product.original_price)}</span>
+                  {product.club_price < product.original_price && (
+                    <span className="text-base text-slate-500 line-through">{formatKRW(product.club_price)}</span>
                   )}
-                  <span className="text-sm font-medium text-gold-deep">구독 결제 시 회원 할인가 적용</span>
                 </div>
-                <p className="mt-1 text-xs text-slate-500">회원 등급 구독 후 할인가로 구매할 수 있습니다.</p>
-              </div>
+                <div className="mt-1 rounded-lg border border-gold/30 bg-gold/5 px-4 py-2 text-sm">
+                  <span className="font-medium text-gold-deep">멤버쉽 구독 시 {formatKRW(product.club_price)}</span>
+                </div>
+              </>
             )}
 
             {product.description && (
@@ -328,7 +333,7 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
               </div>
             </div>
 
-            {hasActiveSubscription && (
+            {(hasActiveSubscription || channel === 'b2b') && (
               <div className="mt-4 border-t border-navy-700 pt-4">
                 <div className="flex items-center justify-between text-sm">
                   <span className="text-slate-400">총 상품 금액</span>
@@ -353,30 +358,24 @@ export default function ProductDetail({ product, settings, reviews = [], hasActi
               </div>
             )}
 
-            {hasActiveSubscription || channel === 'b2b' ? (
-              <div className="mt-4 flex gap-2">
-                <button onClick={handleAddToCart} disabled={busy || !allOptionsSelected} className="btn-ghost flex-1">
-                  {!allOptionsSelected ? (
-                    <><Package className="h-4 w-4" /> 옵션을 선택하세요</>
-                  ) : added ? (
-                    <><Check className="h-4 w-4" /> 추가됨</>
-                  ) : (
-                    <><ShoppingCart className="h-4 w-4" /> 장바구니 담기</>
-                  )}
-                </button>
-                <button
-                  onClick={handleBuyNow}
-                  disabled={!allOptionsSelected || !onBuyNow}
-                  className="btn-primary flex-1"
-                >
-                  <Zap className="h-4 w-4" /> 바로 구매
-                </button>
-              </div>
-            ) : (
-              <div className="mt-4 rounded-lg border border-navy-700 bg-navy-900/50 p-4 text-center">
-                <p className="text-sm text-slate-400">구독 결제 후 구매할 수 있습니다.</p>
-              </div>
-            )}
+            <div className="mt-4 flex gap-2">
+              <button onClick={handleAddToCart} disabled={busy || !allOptionsSelected} className="btn-ghost flex-1">
+                {!allOptionsSelected ? (
+                  <><Package className="h-4 w-4" /> 옵션을 선택하세요</>
+                ) : added ? (
+                  <><Check className="h-4 w-4" /> 추가됨</>
+                ) : (
+                  <><ShoppingCart className="h-4 w-4" /> 장바구니 담기</>
+                )}
+              </button>
+              <button
+                onClick={handleBuyNow}
+                disabled={!allOptionsSelected || !onBuyNow}
+                className="btn-primary flex-1"
+              >
+                <Zap className="h-4 w-4" /> 바로 구매
+              </button>
+            </div>
           </div>
         </div>
       </div>
