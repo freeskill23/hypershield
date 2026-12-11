@@ -1,17 +1,22 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient } from '@supabase/supabase-js';
 
-// Supabase anon key is public-safe (protected by RLS).
-// We embed fallback values so deployed builds work even when .env
-// (which is gitignored) is not present at build time.
-const FALLBACK_URL = 'https://cnrpkymyermkibkbityz.supabase.co';
-const FALLBACK_ANON_KEY =
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNucnBreW15ZXJta2lia2JpdHl6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ1OTk3MzYsImV4cCI6MjEwMDE3NTczNn0.6VcHiWvQMNkRF9C2dfIOv-dLSm5UTmsQv1siIXxuiBU';
+const FALLBACK_URL = 'https://rmjqdogzumxqrhhiiley.supabase.co';
+const FALLBACK_KEY =
+  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtanFkb2d6dW14cXJoaGlpbGV5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxNjI4NDAsImV4cCI6MjA5OTczODg0MH0.VWzTy5j7CJs9ZHIKwuXFFJLdu_rsQNJ7tnVCUUcjiAQ';
 
-export const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined) || FALLBACK_URL;
-export const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || FALLBACK_ANON_KEY;
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || FALLBACK_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || FALLBACK_KEY;
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const SUPABASE_URL = supabaseUrl;
+export const SUPABASE_ANON_KEY = supabaseAnonKey;
 
-export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey)
-  : null;
+export const supabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+export const supabase = supabaseConfigured
+  ? createClient(supabaseUrl, supabaseAnonKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+      },
+    })
+  : (undefined as unknown as ReturnType<typeof createClient>);
