@@ -1,5 +1,4 @@
 User-agent: *
 Allow: /
-Disallow: /admin
 
-Sitemap: https://playtennis.co.kr/sitemap.xml
+Sitemap: https://hypershield.co.kr/sitemap.xml
