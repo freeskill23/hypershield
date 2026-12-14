@@ -384,6 +384,18 @@ export async function fetchPendingBankTransfers() {
   return data ?? [];
 }
 
+export async function fetchCardSubscriptionPayments() {
+  if (!isAdminSupabaseConfigured || !adminSupabase) return [];
+  const { data, error } = await adminSupabase
+    .from('subscription_payments')
+    .select('id, user_id, plan_id, portone_payment_id, amount, status, billing_period, error_message, created_at, confirmed_at')
+    .eq('payment_method', 'card')
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) { console.error('fetch card subscription payments error', error); return []; }
+  return data ?? [];
+}
+
 export async function confirmBankTransferPayment(
   paymentId: string,
   userId: string,

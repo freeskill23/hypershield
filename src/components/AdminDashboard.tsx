@@ -24,6 +24,7 @@ import {
   createAdminReview, deleteAdminReview,
   approveTrialApplication, rejectTrialApplication, shipTrialApplication, completeTrialApplication, deleteTrialApplication,
   fetchPendingBankTransfers, confirmBankTransferPayment, rejectBankTransferPayment,
+  fetchCardSubscriptionPayments,
   fetchVisitorLogs, analyzeVisitorLogs,
   reviewB2BApplication, createB2BLicenseUrl, revokeB2BAccess,
 } from '../lib/adminData';
@@ -212,6 +213,8 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [showTodayMembersModal, setShowTodayMembersModal] = useState(false);
   const [memberGroupModal, setMemberGroupModal] = useState<{ title: string; members: Profile[] } | null>(null);
   const [pendingTransfers, setPendingTransfers] = useState<any[]>([]);
+  const [cardPayments, setCardPayments] = useState<any[]>([]);
+  const [cardPaymentsLoading, setCardPaymentsLoading] = useState(false);
   const [transferLoading, setTransferLoading] = useState(false);
   const [bankNameVal, setBankNameVal] = useState('');
   const [bankAccountVal, setBankAccountVal] = useState('');
@@ -269,6 +272,17 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     if (tab === 'bank_transfers') loadPendingTransfers();
   }, [tab]);
   useEffect(() => { loadPendingTransfers(); }, []);
+
+  async function loadCardPayments() {
+    setCardPaymentsLoading(true);
+    try {
+      const data = await fetchCardSubscriptionPayments();
+      setCardPayments(data as any[]);
+    } finally { setCardPaymentsLoading(false); }
+  }
+  useEffect(() => {
+    if (tab === 'bank_transfers') loadCardPayments();
+  }, [tab]);
 
   useEffect(() => {
     if (tab === 'analytics') loadAnalytics();
@@ -2204,6 +2218,63 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                           <XCircle className="h-3.5 w-3.5" /> 거절
                         </button>
                       </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <h2 className="font-gothic text-lg font-semibold text-slate-800">카드 결제 내역 (최근 100건)</h2>
+            <button onClick={loadCardPayments} className="btn-ghost px-4 py-2 text-sm">
+              <Loader2 className={`h-4 w-4 ${cardPaymentsLoading ? 'animate-spin' : ''}`} /> 새로고침
+            </button>
+          </div>
+          {cardPaymentsLoading ? (
+            <div className="card-surface grid place-items-center py-16 text-center">
+              <Loader2 className="mb-3 h-8 w-8 animate-spin text-slate-400" />
+              <p className="text-sm text-slate-500">불러오는 중...</p>
+            </div>
+          ) : cardPayments.length === 0 ? (
+            <div className="card-surface grid place-items-center py-16 text-center">
+              <CheckCircle2 className="mb-3 h-10 w-10 text-slate-700" />
+              <p className="text-sm text-slate-500">카드 결제 내역이 없습니다.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {cardPayments.map(p => {
+                const mp = profiles.find(prof => prof.id === p.user_id);
+                const plan = plans.find(pl => pl.id === p.plan_id);
+                const statusCfg = p.status === 'paid'
+                  ? { label: '결제 완료', cls: 'border-green-500/40 text-green-400 bg-green-500/5' }
+                  : p.status === 'pending'
+                    ? { label: '확인 대기', cls: 'border-amber-500/40 text-amber-600 bg-amber-500/5' }
+                    : { label: p.status, cls: 'border-slate-600 text-slate-500' };
+                return (
+                  <div key={p.id} className="card-surface p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className="grid h-10 w-10 place-items-center rounded-lg bg-gold/10">
+                          <Receipt className="h-5 w-5 text-gold" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium text-slate-800">{mp?.full_name ?? '알 수 없음'}</span>
+                            <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${statusCfg.cls}`}>{statusCfg.label}</span>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+                            <span>회원: {mp?.email ?? '—'}</span>
+                            <span>등급: {plan?.name ?? '—'}</span>
+                            <span>결제 주기: {p.billing_period === 'annual' ? '연 결제' : '월 결제'}</span>
+                            <span>결제ID: {p.portone_payment_id ?? '—'}</span>
+                            <span>시각: {formatDateTime(p.created_at)}</span>
+                          </div>
+                          {p.status === 'pending' && (
+                            <p className="mt-1 text-xs text-amber-600">결제 확인 진행 중입니다. 포트원에서 결제 승인 상태가 확인되면 자동으로 완료 처리됩니다.</p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-lg font-bold text-cyan">{formatKRW(p.amount)}</div>
                     </div>
                   </div>
                 );
