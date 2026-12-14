@@ -38,7 +38,7 @@ export async function requestProductPayment(input: ProductPaymentInput): Promise
     currency: PortOne.PaymentCurrency.KRW,
     payMethod: PortOne.PaymentPayMethod.CARD,
     windowType: {
-      pc: PortOne.WindowType.POPUP,
+      pc: PortOne.WindowType.REDIRECTION,
       mobile: PortOne.WindowType.REDIRECTION,
     },
     forceRedirect: Boolean(input.redirectUrl),
