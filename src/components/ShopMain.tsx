@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2 } from 'lucide-react';
+import { Search, Package, Megaphone, ArrowRight, Gift, RefreshCw, Building2, ShieldCheck } from 'lucide-react';
 import { Product, ProductChannel, Category, BillingPeriod, ShopChannel } from '../lib/types';
 import { formatKRW, calcDiscountRate } from '../lib/format';
 import { ANNUAL_SUBSCRIPTION_ENABLED } from '../lib/flags';
@@ -129,6 +129,16 @@ export default function ShopMain({
             </div>
             <ArrowRight className="relative h-5 w-5 shrink-0 text-slate-500 transition group-hover:translate-x-1 group-hover:text-gold-light" />
           </button>
+        ) : hasActiveSubscription ? (
+          <div className="relative flex items-center gap-4 overflow-hidden rounded-xl border border-cyan/30 bg-cyan/5 p-5 md:p-6">
+            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-cyan/10 text-cyan">
+              <ShieldCheck className="h-6 w-6" />
+            </div>
+            <div className="relative flex-1">
+              <h2 className="font-gothic text-lg font-bold text-slate-800">월 구독 이용 중</h2>
+              <p className="mt-0.5 text-sm text-slate-500">회원제 쇼핑몰 할인 혜택이 적용되고 있습니다.</p>
+            </div>
+          </div>
         ) : (
           <button
             onClick={onSubscribe}

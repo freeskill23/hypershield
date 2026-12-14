@@ -110,11 +110,12 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
     })();
   }, [redirectConfirming, onActivated]);
 
+  const isActiveSubscription = profile.subscription_status === 'active';
   const isApprovedSpecial = profile.special_member_status === 'approved';
   const isPendingSpecial = profile.special_member_status === 'requested';
   const isShowingGeneralPlans = !isApprovedSpecial && (!isPendingSpecial || showGeneralPlans);
 
-  const visiblePlans = activePlans.filter((p) =>
+  const visiblePlans = isActiveSubscription ? [] : activePlans.filter((p) =>
     isApprovedSpecial ? p.tier === 'premium' : isShowingGeneralPlans && p.tier !== 'premium'
   );
 
@@ -162,7 +163,7 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
   async function handleSubscribe(plan: SubscriptionPlan, banner: BannerOption) {
     setError(null);
     setSuccess(null);
-    if (busy !== null) return;
+    if (busy !== null || isActiveSubscription) return;
     if (!isPaymentConfigured()) {
       setError('결제 설정이 누락되었습니다. 관리자에게 문의해 주세요.');
       return;
@@ -310,14 +311,14 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
               <Crown className="h-3.5 w-3.5" /> {headline}
             </div>
             <h1 className="font-gothic text-2xl font-bold text-slate-800">
-              {profile.full_name}님, 구독기간을 선택해주세요.
+              {isActiveSubscription ? `${profile.full_name}님, 멤버쉽을 이용 중입니다.` : `${profile.full_name}님, 구독기간을 선택해주세요.`}
             </h1>
             <p className="mt-3 text-sm text-slate-500">
-              {subline}
+              {isActiveSubscription ? '현재 회원제 쇼핑몰 할인 혜택이 적용되고 있습니다.' : subline}
             </p>
           </div>
 
-          {isPendingSpecial && !showGeneralPlans ? (
+          {!isActiveSubscription && (isPendingSpecial && !showGeneralPlans ? (
             <div className="mb-6 rounded-xl border border-gold/40 bg-gold/5 p-6 text-center">
               <AlertCircle className="mx-auto mb-3 h-7 w-7 text-gold-deep" />
               <p className="font-medium text-slate-800">특별회원은 관리자 승인이 필요합니다.</p>
@@ -338,6 +339,16 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
                 <p className="mt-1 text-xs text-slate-500">
                   카드 결제 또는 무통장 입금으로 구독할 수 있습니다. 무통장 입금은 관리자가 입금 확인 후 구독이 활성화됩니다.
                 </p>
+              </div>
+            </div>
+          ))}
+
+          {isActiveSubscription && (
+            <div className="mb-6 flex items-start gap-3 rounded-lg border border-cyan/30 bg-cyan/5 px-4 py-3 text-sm text-cyan">
+              <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
+              <div>
+                <p className="font-medium">월 구독이 활성화되어 있습니다.</p>
+                <p className="mt-1 text-xs text-slate-500">구독 만료일: {profile.subscription_expires_at ? new Date(profile.subscription_expires_at).toLocaleDateString('ko-KR') : '—'}</p>
               </div>
             </div>
           )}
@@ -481,7 +492,7 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
             );
           })}
 
-          {visiblePlans.length === 0 && !(isPendingSpecial && !showGeneralPlans) && (
+          {!isActiveSubscription && visiblePlans.length === 0 && !(isPendingSpecial && !showGeneralPlans) && (
             <div className="card-surface p-8 text-center text-sm text-slate-500">
               {isApprovedSpecial
                 ? '현재 특별회원 전용 구독 상품이 없습니다. 관리자에게 문의해 주세요.'
@@ -489,12 +500,12 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut, 
             </div>
           )}
 
-          <div className="mt-6 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500">
+          {!isActiveSubscription && <div className="mt-6 flex items-start gap-2 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-500">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
             <span>
               카드 결제는 NHN KCP를 통해 즉시 활성화됩니다. 무통장 입금은 관리자가 입금 확인 후 구독을 활성화합니다.
             </span>
-          </div>
+          </div>}
 
           <div className="mt-6 text-center">
             <button onClick={async () => { await onSignOut(); }} className="text-sm text-slate-400 underline hover:text-slate-600">
