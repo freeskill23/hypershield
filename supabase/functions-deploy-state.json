@@ -11,7 +11,7 @@
     },
     "charge-subscription": {
       "hasChanged": false,
-      "hash": "bc7187423a51fcdd255215ca0b57aa74de1188232a5e193c0a8b0f5d77114993"
+      "hash": "07e1b3851e5a9d40f1e3c200faf7eea94cebef2df17065b137c9efc49567e008"
     },
     "confirm-subscription-payment": {
       "hasChanged": false,
@@ -31,7 +31,7 @@
     },
     "verify-payment": {
       "hasChanged": false,
-      "hash": "0a0f7d99bcea9f749e5e22a38dd8db7d6c0e63d4a3405a00ce5203e0aeb813f2"
+      "hash": "7da0694ba5c7ef87e657c2981d390968c5faeeafb5cbf7cbe1759ed65eaa6eb4"
     }
   }
 }

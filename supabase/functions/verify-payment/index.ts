@@ -130,7 +130,7 @@ Deno.serve(async (req: Request) => {
       if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(2000 * attempt, 6000)));
       try {
         const verifyRes = await fetch(
-          `https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}`,
+          `https://api.portone.io/payments/${encodeURIComponent(paymentId)}`,
           { method: "GET", headers: { Authorization: `Bearer ${portoneToken}` } },
         );
         const payment = await verifyRes.json().catch(() => null);

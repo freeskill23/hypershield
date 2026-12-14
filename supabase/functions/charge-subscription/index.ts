@@ -53,7 +53,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const portoneAccessTokenValue = await portoneAccessToken();
-    const chargeRes = await fetch(`https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}/instant`, {
+    const chargeRes = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}/instant`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
