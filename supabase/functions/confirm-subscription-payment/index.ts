@@ -126,7 +126,7 @@ Deno.serve(async (req: Request) => {
         try {
           if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(2000 * attempt, 4000)));
           const paymentResponse = await fetch(
-            `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
+            `https://api.portone.io/payments/${encodeURIComponent(body.paymentId)}`,
             { headers: { Authorization: `Bearer ${portoneAccessTokenValue}` } },
           );
           if (paymentResponse.status === 401 || paymentResponse.status === 403) {
@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
       await new Promise((r) => setTimeout(r, 3000));
       try {
         const retryRes = await fetch(
-          `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
+          `https://api.portone.io/payments/${encodeURIComponent(body.paymentId)}`,
           { headers: { Authorization: `Bearer ${portoneAccessTokenValue}` } },
         );
         if (retryRes.ok) {

@@ -156,7 +156,7 @@ Deno.serve(async (req: Request) => {
     if (PORTONE_API_SECRET) {
       try {
         const portoneAccessTokenValue = await portoneAccessToken();
-        const verifyRes = await fetch(`https://api.portone.io/v2/payments/${encodeURIComponent(paymentId)}`, {
+        const verifyRes = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}`, {
           method: "GET",
           headers: { Authorization: `Bearer ${portoneAccessTokenValue}` },
         });
@@ -206,7 +206,7 @@ Deno.serve(async (req: Request) => {
       await activateSubscription(paymentId);
     }
 
-    return new Response(JSON.stringify({ received: true, paymentId, isPaid, portoneHttpStatus, portoneError, secretConfigured: PORTONE_API_SECRET.length > 0 }), {
+    return new Response(JSON.stringify({ received: true, paymentId, isPaid, paymentStatus, verifiedAmount, portoneHttpStatus, portoneError, secretConfigured: PORTONE_API_SECRET.length > 0 }), {
       status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
