@@ -122,9 +122,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (portoneAccessTokenValue) {
-      for (let attempt = 0; attempt < 8 && !portoneVerified; attempt++) {
+      for (let attempt = 0; attempt < 4 && !portoneVerified; attempt++) {
         try {
-          if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
+          if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(2000 * attempt, 4000)));
           const paymentResponse = await fetch(
             `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
             { headers: { Authorization: `Bearer ${portoneAccessTokenValue}` } },
@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
     // KCP 승인 직후에는 PortOne API 조회에서 일시적으로 PAID가 보이지 않을 수 있어
     // 1회 재시도를 둔다 (APPROVED 등 중간 상태 → PAID 전환 대기).
     if (!portoneVerified && !portoneAuthFailed) {
-      await new Promise((r) => setTimeout(r, 5000));
+      await new Promise((r) => setTimeout(r, 3000));
       try {
         const retryRes = await fetch(
           `https://api.portone.io/v2/payments/${encodeURIComponent(body.paymentId)}`,
