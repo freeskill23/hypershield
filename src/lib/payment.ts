@@ -37,10 +37,6 @@ export async function requestProductPayment(input: ProductPaymentInput): Promise
     totalAmount: input.totalAmount,
     currency: PortOne.PaymentCurrency.KRW,
     payMethod: PortOne.PaymentPayMethod.CARD,
-    windowType: {
-      pc: PortOne.WindowType.REDIRECTION,
-      mobile: PortOne.WindowType.REDIRECTION,
-    },
     forceRedirect: Boolean(input.redirectUrl),
     noticeUrls: [WEBHOOK_URL],
     customer: {
