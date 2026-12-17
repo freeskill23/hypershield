@@ -12,6 +12,7 @@ import MyInquiry from './MyInquiry';
 import MyTrials from './MyTrials';
 import { supabase } from '../lib/supabase';
 import { KeyRound, Check } from 'lucide-react';
+import { revokeMarketingConsent } from '../lib/groupBuy';
 
 interface Props {
   profile: Profile;
@@ -450,6 +451,19 @@ export default function MyPage({ profile, orders, orderItems, addresses, plans, 
             </div>
             <p className="mt-3 text-center text-xs text-slate-500">숫자를 클릭하면 해당 주문 내역을 확인할 수 있습니다</p>
           </div>
+        </div>
+      )}
+
+      {/* 마케팅 수신 동의 (사업자회원) — 철회만 제공 */}
+      {profile.b2b_marketing_agreed_at && (
+        <div className="card-surface flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-sm font-semibold text-slate-800">마케팅 정보 수신 동의</div>
+            <p className="mt-1 text-xs text-slate-500">
+              사업자 전용 이벤트·공동구매 소식 수신에 동의하셨습니다 ({formatDateTime(profile.b2b_marketing_agreed_at)}).
+            </p>
+          </div>
+          <MarketingRevokeButton />
         </div>
       )}
 
@@ -911,7 +925,6 @@ export default function MyPage({ profile, orders, orderItems, addresses, plans, 
         <MyTrials trials={trialHook.items} products={products} userId={profile.id} onRefresh={() => { trialHook.refresh(); onRefresh(); }} />
       )}
 
-      {/* Password change */}
       {tab === 'password' && (
         <PasswordChangeSection />
       )}
@@ -1029,5 +1042,26 @@ export default function MyPage({ profile, orders, orderItems, addresses, plans, 
         </div>
       )}
     </div>
+  );
+}
+
+// 마케팅 수신 동의 철회 버튼 (동의 기록은 남기고 언제든 철회 가능)
+function MarketingRevokeButton() {
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      onClick={async () => {
+        setBusy(true);
+        await revokeMarketingConsent();
+        setBusy(false);
+        setDone(true);
+        window.location.reload();
+      }}
+      disabled={busy || done}
+      className="btn-ghost shrink-0 px-4 py-2 text-sm"
+    >
+      {done ? '철회 완료' : busy ? '처리 중...' : '수신 철회'}
+    </button>
   );
 }

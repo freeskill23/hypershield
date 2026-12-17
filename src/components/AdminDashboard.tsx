@@ -24,7 +24,7 @@ import {
   createAdminReview, deleteAdminReview,
   approveTrialApplication, rejectTrialApplication, shipTrialApplication, completeTrialApplication, deleteTrialApplication,
   fetchPendingBankTransfers, confirmBankTransferPayment, rejectBankTransferPayment,
-  fetchCardSubscriptionPayments, recheckCardPayment,
+  fetchCardSubscriptionPayments,
   fetchVisitorLogs, analyzeVisitorLogs,
   reviewB2BApplication, createB2BLicenseUrl, revokeB2BAccess,
 } from '../lib/adminData';
@@ -32,9 +32,11 @@ import ImageUpload from './ImageUpload';
 import AdminBoard from './AdminBoard';
 import RichTextEditor from './RichTextEditor';
 import { DEFAULT_SHIPPING_POLICY_HTML } from './ShippingPolicy';
+import AdminGroupBuys from './AdminGroupBuys';
+import AdminOutreach from './AdminOutreach';
 
-type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'orders' | 'members' | 'posts' | 'admin_board' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
-type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request';
+type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'group_buys' | 'outreach' | 'orders' | 'members' | 'posts' | 'admin_board' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
+type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request' | 'group_buy';
 
 const orderSubTabs: [OrderSubTab, string, OrderStatus[]][] = [
   ['all', '전체', ['pending', 'paid', 'preparing', 'shipped', 'delivered', 'cancelled']],
@@ -44,6 +46,7 @@ const orderSubTabs: [OrderSubTab, string, OrderStatus[]][] = [
   ['delivered', '배송완료', ['delivered']],
   ['past_delivered', '지난주문', ['delivered']],
   ['cancel_request', '취소요청', ['pending', 'paid', 'preparing', 'shipped', 'delivered', 'cancelled']],
+  ['group_buy', '공동구매', ['pending', 'paid', 'preparing', 'shipped', 'delivered']],
   ['cancelled', '취소', ['cancelled']],
 ];
 
@@ -138,7 +141,7 @@ const ShippingField = ({ label, value, onSave, type = 'text', hint }: { label: s
 export default function AdminDashboard({ profile, products, categories, orders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, b2bApplications, refresh }: Props) {
   const parseAdminTab = (): Tab => {
     const h = window.location.hash.replace('#admin', '').replace(/^\//, '').split('/')[0];
-    const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'orders', 'members', 'posts', 'admin_board', 'plans', 'inquiries', 'reviews', 'trials', 'bank_transfers', 'analytics'];
+    const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'group_buys', 'outreach', 'orders', 'members', 'posts', 'admin_board', 'plans', 'inquiries', 'reviews', 'trials', 'bank_transfers', 'analytics'];
     return (valid as string[]).includes(h) ? (h as Tab) : 'overview';
   };
   const initialTab = parseAdminTab();
@@ -215,19 +218,6 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [pendingTransfers, setPendingTransfers] = useState<any[]>([]);
   const [cardPayments, setCardPayments] = useState<any[]>([]);
   const [cardPaymentsLoading, setCardPaymentsLoading] = useState(false);
-  const [recheckId,setRecheckId]=useState('');
-  const [recheckBusy,setRecheckBusy]=useState(false);
-  const [recheckMessage,setRecheckMessage]=useState('');
-  async function handleRecheck() {
-    if (recheckBusy || !recheckId.trim()) return;
-    setRecheckBusy(true); setRecheckMessage('');
-    try {
-      const result=await recheckCardPayment(recheckId.trim());
-      setRecheckMessage(result.ok ? '실제 카드 승인 및 DB 반영 확인 완료' : (result.error || ('현재 포트원 상태: '+(result.status||'확인 지연'))));
-      if(result.ok) { void loadCardPayments(); refresh(); }
-    } catch { setRecheckMessage('확인 실패. 잠시 후 다시 확인하세요.'); }
-    finally {setRecheckBusy(false);}
-  }
   const [transferLoading, setTransferLoading] = useState(false);
   const [bankNameVal, setBankNameVal] = useState('');
   const [bankAccountVal, setBankAccountVal] = useState('');
@@ -374,6 +364,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const filteredOrders = useMemo(() => {
     if (orderSubTab === 'cancel_request') {
       return orders.filter(o => o.cancel_requested_at && o.status !== 'cancelled');
+    }
+    if (orderSubTab === 'group_buy') {
+      return orders.filter(o => o.group_buy_id && orderSubTabConfig[2].includes(o.status));
     }
     if (orderSubTab === 'delivered') {
       return orders.filter(o => o.status === 'delivered' && isSameMonth(o.delivered_at));
@@ -951,7 +944,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     setReviewF(emptyReviewForm);
   }
 
-  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 승인관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['admin_board', '관리자 게시판'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
+  const tabs: [Tab, string][] = [['overview', '대시보드'], ['products', '상품 관리'], ['b2b_products', 'B2B 상품관리'], ['b2b_applications', 'B2B 승인관리'], ['group_buys', '공동구매 관리'], ['outreach', '업체 영업관리'], ['orders', '주문 관리'], ['members', '회원 관리'], ['bank_transfers', '입금확인'], ['posts', '게시판 관리'], ['admin_board', '관리자 게시판'], ['plans', '회원 등급'], ['inquiries', '1:1 문의'], ['reviews', '후기 관리'], ['trials', '체험단'], ['analytics', '로그 분석']];
 
   return (
     <div className="space-y-6">
@@ -1768,6 +1761,14 @@ export default function AdminDashboard({ profile, products, categories, orders, 
       )}
 
       {/* ── Orders ── */}
+      {tab === 'group_buys' && (
+        <AdminGroupBuys products={products} refresh={refresh} />
+      )}
+
+      {tab === 'outreach' && (
+        <AdminOutreach />
+      )}
+
       {tab === 'orders' && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1828,6 +1829,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                           <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${sc.cls}`}>{o.status === 'pending' && <Clock className="h-3 w-3" />}{sc.label}</span>
                           {o.payment_method === 'manual' && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-gold/5 px-2 py-0.5 text-xs font-medium text-gold">무통장입금</span>
+                          )}
+                          {o.group_buy_id && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/5 px-2 py-0.5 text-xs font-medium text-amber-600">공동구매</span>
                           )}
                         </div>
                         <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-400">
@@ -2033,12 +2037,19 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                         <td className="px-4 py-3">
                           {(() => {
                             const b2bApp = b2bApplications.filter(a => a.user_id === p.id).sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())[0];
+                            const marketingBadge = p.b2b_marketing_agreed_at ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-cyan/40 bg-cyan/5 px-2 py-0.5 text-[10px] font-medium text-cyan"><Megaphone className="h-2.5 w-2.5" /> 마케팅 수신 동의 {formatDateTime(p.b2b_marketing_agreed_at)}</span>
+                            ) : null;
                             if (p.b2b_status === 'approved') return (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-green-500/40 bg-green-500/5 px-2.5 py-0.5 text-xs font-medium text-green-400"><CheckCircle2 className="h-3 w-3" /> 승인{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                              <div className="flex flex-col items-start gap-1">
+                                <span className="inline-flex items-center gap-1 rounded-full border border-green-500/40 bg-green-500/5 px-2.5 py-0.5 text-xs font-medium text-green-400"><CheckCircle2 className="h-3 w-3" /> 승인{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                                {marketingBadge}
+                              </div>
                             );
                             if (p.b2b_status === 'requested') return (
                               <div className="flex flex-col items-start gap-1">
                                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/5 px-2.5 py-0.5 text-xs font-medium text-amber-600"><Clock className="h-3 w-3" /> 대기{p.b2b_company_name ? ` · ${p.b2b_company_name}` : ''}</span>
+                                {marketingBadge}
                                 <div className="flex gap-1">
                                   {b2bApp && <button onClick={() => handleViewLicense(b2bApp.license_path)} className="rounded-md border border-navy-700 px-1.5 py-0.5 text-[10px] text-slate-600 transition hover:border-cyan hover:text-cyan">등록증</button>}
                                   {b2bApp && <button onClick={() => handleReviewB2BApplication(b2bApp.id, p.id, 'approved', b2bApp.company_name)} disabled={busy} className="rounded-md border border-green-500/50 px-1.5 py-0.5 text-[10px] font-medium text-green-500 hover:bg-green-500/10">승인</button>}
@@ -2242,15 +2253,6 @@ export default function AdminDashboard({ profile, products, categories, orders, 
             <button onClick={loadCardPayments} className="btn-ghost px-4 py-2 text-sm">
               <Loader2 className={`h-4 w-4 ${cardPaymentsLoading ? 'animate-spin' : ''}`} /> 새로고침
             </button>
-          </div>
-          <div className="card-surface space-y-2 p-4">
-            <label className="block text-sm font-medium text-slate-800">기존 카드 결제 재확인 (멤버십 · 상품 · 비회원)</label>
-            <div className="flex flex-wrap gap-2">
-              <input className="min-w-0 flex-1 rounded border border-slate-300 p-2 text-sm" value={recheckId} onChange={e=>setRecheckId(e.target.value)} placeholder="포트원 paymentId" />
-              <button className="btn-primary px-4 py-2 text-sm" disabled={recheckBusy || !recheckId.trim()} onClick={()=>void handleRecheck()}>{recheckBusy?'확인 중':'재확인'}</button>
-            </div>
-            {recheckMessage && <p className="text-sm text-slate-600">{recheckMessage}</p>}
-            <p className="text-xs text-slate-500">실제 승인된 새 주문만 자동 반영하며, 기존 주문은 수동 대조가 필요합니다. 신규 청구·환불은 발생하지 않습니다.</p>
           </div>
           {cardPaymentsLoading ? (
             <div className="card-surface grid place-items-center py-16 text-center">

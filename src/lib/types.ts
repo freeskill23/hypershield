@@ -32,6 +32,7 @@ export interface Profile {
   b2b_status: B2BStatus;
   b2b_company_name: string | null;
   b2b_approved_at: string | null;
+  b2b_marketing_agreed_at: string | null;
   my_referral_code: string | null;
   referred_by_code: string | null;
   points: number;
@@ -153,6 +154,7 @@ export interface Order {
   cash_receipt_requested: boolean;
   cash_receipt_type: 'personal' | 'business' | null;
   cash_receipt_number: string | null;
+  group_buy_id: string | null;
 }
 
 export interface OrderItem {
@@ -284,6 +286,32 @@ export interface GuestOrderItem {
   quantity: number;
   unit_price: number;
   option_label: string | null;
+}
+
+export type GroupBuyType = 'member' | 'b2b';
+
+export interface GroupBuy {
+  id: string;
+  title: string;
+  buy_type: GroupBuyType;
+  description: string | null;
+  detail_html: string | null;
+  image_url: string | null;
+  product_id: string | null;
+  product_name: string | null;
+  original_price: number;
+  group_price: number;
+  total_quantity: number;
+  per_person_limit: number | null;
+  sold_count: number;
+  starts_at: string;
+  ends_at: string | null;
+  shipping_fee: number;
+  is_visible: boolean;
+  is_ended: boolean;
+  share_slug: string;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface GuestOrder {

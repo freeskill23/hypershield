@@ -10,12 +10,16 @@ import {
   GuestCartItem, getGuestCart, addToGuestCart, updateGuestCartItem, removeGuestCartItem, clearGuestCart,
 } from '../lib/guestCart';
 import GuestCheckout from './GuestCheckout';
+import GroupBuyView from './GroupBuyView';
+import { useGroupBuys } from '../lib/groupBuy';
 
 type GuestRoute =
   | { name: 'shop'; categoryId?: string | null }
   | { name: 'product'; productId: string }
   | { name: 'cart' }
-  | { name: 'checkout' };
+  | { name: 'checkout' }
+  | { name: 'group_buys' }
+  | { name: 'group_buy'; slug: string };
 
 interface Props {
   route: GuestRoute;
@@ -31,6 +35,7 @@ export default function GuestShell({ route, navigate, products, categories, sett
   const [cartVersion, setCartVersion] = useState(0);
   const [guestCategoryId, setGuestCategoryId] = useState<string | null>(null);
   const [buyNow, setBuyNow] = useState<{ product: Product; quantity: number; selected_options?: SelectedOption[] } | null>(null);
+  const { items: groupBuys } = useGroupBuys(true);
   const cartItems = getGuestCart();
   const cartCount = cartItems.reduce((s, it) => s + it.quantity, 0);
 
@@ -46,6 +51,9 @@ export default function GuestShell({ route, navigate, products, categories, sett
           <div className="font-gothic text-base font-bold tracking-tight text-slate-800">하이퍼쉴드</div>
         </button>
         <div className="flex items-center gap-3">
+          <button onClick={() => navigate({ name: 'group_buys' })} className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition ${route.name === 'group_buys' || route.name === 'group_buy' ? 'text-cyan' : 'text-slate-400 hover:text-slate-700'}`}>
+            공동구매
+          </button>
           <button onClick={() => navigate({ name: 'cart' })} className={`relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition ${route.name === 'cart' ? 'text-cyan' : 'text-slate-400 hover:text-slate-700'}`}>
             <ShoppingCart className="h-4 w-4" />
             {cartCount > 0 && (
@@ -86,6 +94,18 @@ export default function GuestShell({ route, navigate, products, categories, sett
               setBuyNow({ product, quantity: qty, selected_options: opts });
               navigate({ name: 'checkout' });
             }}
+          />
+        ) : route.name === 'group_buys' || route.name === 'group_buy' ? (
+          <GroupBuyView
+            groupBuys={groupBuys}
+            products={products}
+            channel="member"
+            isAuthenticated={false}
+            profile={null}
+            selectedSlug={route.name === 'group_buy' ? route.slug : null}
+            onSelectProduct={(id) => navigate({ name: 'product', productId: id })}
+            onBack={() => navigate({ name: 'shop' })}
+            onRefreshProfile={() => {}}
           />
         ) : route.name === 'cart' ? (
           <GuestCart

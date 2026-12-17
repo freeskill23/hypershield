@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Crown, Check, AlertCircle, ArrowRight, Loader2, CreditCard, Sparkles, ShieldCheck, Building2, Copy } from 'lucide-react';
 import { Profile, SubscriptionPlan, BillingPeriod, Setting } from '../lib/types';
 import { formatKRW } from '../lib/format';
-import { requestProductPayment, generatePaymentId, isPaymentConfigured, resumePendingPayment } from '../lib/payment';
-import { requestBankTransferSubscription, createPendingCardPayment, getSettingValue } from '../lib/data';
+import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
+import { confirmManualSubscriptionPayment, requestBankTransferSubscription, createPendingCardPayment, getSettingValue, getMyPendingCardPayments } from '../lib/data';
 import { ANNUAL_SUBSCRIPTION_ENABLED } from '../lib/flags';
 
 interface Props {
@@ -25,7 +25,7 @@ interface BannerOption {
   featured?: boolean;
 }
 
-export default function SubscriptionGate({ profile, plans, settings, onSignOut }: Props) {
+export default function SubscriptionGate({ profile, plans, settings, onSignOut, onActivated }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -42,6 +42,73 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut }
   const activePlans = plans
     .filter((p) => p.is_active)
     .sort((a, b) => a.sort_order - b.sort_order);
+
+  const [redirectConfirming, setRedirectConfirming] = useState(false);
+  const [autoRetrying, setAutoRetrying] = useState(false);
+
+  useEffect(() => {
+    if (autoRetrying) return;
+    setAutoRetrying(true);
+    (async () => {
+      const pending = await getMyPendingCardPayments();
+      const latest = pending[0];
+      if (!latest) { setAutoRetrying(false); return; }
+      const result = await confirmManualSubscriptionPayment({
+        paymentId: latest.portone_payment_id,
+        planId: latest.plan_id,
+        period: latest.billing_period === 'annual' ? 'annual' : 'monthly',
+        amount: latest.amount,
+      });
+      setAutoRetrying(false);
+      if (result.ok) {
+        setSuccess('이전 결제가 확인되었습니다. 구독이 활성화되었습니다.');
+        onActivated();
+      }
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const stored = sessionStorage.getItem('pending_subscription_payment');
+    if (!stored || redirectConfirming) return;
+    let ctx: { paymentId: string; planId: string; period: BillingPeriod; amount: number; planName: string };
+    try { ctx = JSON.parse(stored); } catch { sessionStorage.removeItem('pending_subscription_payment'); return; }
+    setRedirectConfirming(true);
+    (async () => {
+      setBusy('redirect-confirm');
+      setError(null);
+      let confirmError: string | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(2000 * attempt, 4000)));
+          const result = await confirmManualSubscriptionPayment({
+            paymentId: ctx.paymentId,
+            planId: ctx.planId,
+            period: ctx.period,
+            amount: ctx.amount,
+          });
+          if (result.ok) {
+            sessionStorage.removeItem('pending_subscription_payment');
+            setSuccess(
+              ctx.period === 'annual'
+                ? `${ctx.planName} 연 구독 결제가 완료되었습니다. 11개월 동안 회원제 쇼핑몰을 이용할 수 있고, 매월 1회 무료 체험 상품을 신청할 수 있습니다.`
+                : `${ctx.planName} 월 구독 결제가 완료되었습니다. 1개월 동안 회원제 쇼핑몰을 이용할 수 있습니다.`,
+            );
+            onActivated();
+            setBusy(null);
+            return;
+          }
+          confirmError = result.error || '결제 확인에 실패했습니다.';
+          if (attempt < 2) continue;
+          setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
+        } catch (e: any) {
+          confirmError = e.message || '결제 확인 중 오류가 발생했습니다.';
+          if (attempt < 2) continue;
+          setError(confirmError || '카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
+        }
+      }
+      setBusy(null);
+    })();
+  }, [redirectConfirming, onActivated]);
 
   const isActiveSubscription = profile.subscription_status === 'active';
   const isApprovedSpecial = profile.special_member_status === 'approved';
@@ -97,8 +164,6 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut }
     setError(null);
     setSuccess(null);
     if (busy !== null || isActiveSubscription) return;
-    if (banner.period !== 'monthly') return;
-    if (resumePendingPayment('subscription',profile.id)) return;
     if (!isPaymentConfigured()) {
       setError('결제 설정이 누락되었습니다. 관리자에게 문의해 주세요.');
       return;
@@ -122,12 +187,68 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut }
         return;
       }
 
-      await requestProductPayment({
-        context:{paymentId,kind:'subscription',owner:profile.id},
-        orderName:`${plan.name} 월 구독료`,
-        totalAmount:banner.amount,
-        customer:{fullName:profile.full_name,email:profile.email},
+      sessionStorage.setItem('pending_subscription_payment', JSON.stringify({
+        paymentId,
+        planId: plan.id,
+        period: banner.period,
+        amount: banner.amount,
+        planName: plan.name,
+      }));
+      const response = await requestProductPayment({
+        paymentId,
+        orderName: `${plan.name} ${banner.period === 'annual' ? '연 구독료' : '월 구독료'}`,
+        totalAmount: banner.amount,
+        customer: {
+          fullName: profile.full_name,
+          email: profile.email,
+        },
+        redirectUrl: window.location.origin + window.location.pathname + '#subscribe',
       });
+
+      if (!response) {
+        sessionStorage.removeItem('pending_subscription_payment');
+        setError('결제가 완료되지 않았습니다.');
+        return;
+      }
+      if (response.code) {
+        sessionStorage.removeItem('pending_subscription_payment');
+        setError(response.message || '결제에 실패했습니다.');
+        return;
+      }
+
+      const confirmedPaymentId = response.paymentId || paymentId;
+      let confirmOk = false;
+      let confirmError: string | null = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 12000)));
+          const result = await confirmManualSubscriptionPayment({
+            paymentId: confirmedPaymentId,
+            planId: plan.id,
+            period: banner.period,
+            amount: banner.amount,
+          });
+          if (result.ok) {
+            confirmOk = true;
+            break;
+          }
+          confirmError = result.error || '결제 확인에 실패했습니다.';
+        } catch (e: any) {
+          confirmError = e.message || '결제 확인 중 오류가 발생했습니다.';
+        }
+      }
+      if (!confirmOk) {
+        setError('카드 결제는 정상적으로 처리되었습니다. 시스템 확인이 지연되고 있으며 잠시 후 자동으로 활성화됩니다. 페이지를 새로고침하거나 잠시 후 다시 접속해 주세요. 결제금액은 안전하게 보관됩니다.');
+        return;
+      }
+      sessionStorage.removeItem('pending_subscription_payment');
+
+      setSuccess(
+        banner.period === 'annual'
+          ? `${plan.name} 연 구독 결제가 완료되었습니다. 11개월 동안 회원제 쇼핑몰을 이용할 수 있고, 매월 1회 무료 체험 상품을 신청할 수 있습니다.`
+          : `${plan.name} 월 구독 결제가 완료되었습니다. 1개월 동안 회원제 쇼핑몰을 이용할 수 있습니다.`,
+      );
+      onActivated();
     } catch (e: any) {
       setError(e.message || '구독 결제 중 오류가 발생했습니다.');
     } finally {
@@ -232,7 +353,32 @@ export default function SubscriptionGate({ profile, plans, settings, onSignOut }
             </div>
           )}
 
-          {error && (
+          {busy === 'redirect-confirm' && (
+            <div className="mb-6 flex items-start gap-2 rounded-lg border border-cyan/30 bg-cyan/5 px-4 py-3 text-sm text-cyan">
+              <Loader2 className="mt-0.5 h-5 w-5 shrink-0 animate-spin" />
+              <span>결제 확인 중입니다. 잠시만 기다려주세요...</span>
+            </div>
+          )}
+
+          {error && redirectConfirming && (
+            <div className="mb-6 space-y-3">
+              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                <span>{error}</span>
+              </div>
+              <button
+                onClick={() => {
+                  setRedirectConfirming(false);
+                  setError(null);
+                }}
+                className="btn-primary px-5 py-2.5 text-sm"
+              >
+                결제 확인 다시 시도
+              </button>
+            </div>
+          )}
+
+          {error && !redirectConfirming && (
             <div className="mb-6 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
               <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
               <span>{error}</span>

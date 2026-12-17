@@ -10,7 +10,7 @@ import {
 // Collection hooks
 // ============================================================
 
-function useCollection<T>(
+export function useCollection<T>(
   table: string,
   order?: { column: string; ascending?: boolean },
   enabled: boolean = true,
@@ -397,13 +397,74 @@ export async function createOrder(
 ): Promise<Order | null> {
   if (!isSupabaseConfigured || !supabase) return null;
 
-  if (pointsUsed !== 0) throw new Error('현재 주문에는 포인트 사용이 지원되지 않습니다.');
-  const { data: order, error } = await supabase.rpc('create_member_order_secure', {
-    p_items: items.map(item => ({ product_id: item.product_id, quantity: item.quantity, selected_options: item.selected_options ?? null })),
-    p_shipping: { ...shipping, shipping_fee: shippingFee },
+  const itemsTotal = items.reduce((sum, item) => {
+    const base = shipping.channel === 'b2b'
+      ? (item.product?.b2b_price ?? item.product?.club_price ?? 0)
+      : (item.product?.club_price ?? 0);
+    const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
+    return sum + (base + optionAdd) * item.quantity;
+  }, 0);
+  const totalAmount = itemsTotal + shippingFee - pointsUsed;
+
+  const { data: order, error: orderError } = await supabase
+    .from('orders')
+    .insert({
+      user_id: userId,
+      total_amount: Math.max(0, totalAmount),
+      status: 'pending',
+      recipient_name: shipping.recipient_name,
+      recipient_phone: shipping.recipient_phone,
+      address: shipping.address,
+      address_detail: shipping.address_detail,
+      shipping_message: shipping.shipping_message ?? null,
+      payment_method: shipping.payment_method ?? 'manual',
+      portone_payment_id: shipping.portone_payment_id ?? null,
+      shipping_fee: shippingFee,
+      points_used: pointsUsed,
+      points_earned: Math.floor(itemsTotal / 100),
+      combined_shipping: shipping.combined_shipping ?? false,
+      trial_application_id: shipping.trial_application_id ?? null,
+      channel: shipping.channel ?? 'member',
+      cash_receipt_requested: shipping.cash_receipt_requested ?? false,
+      cash_receipt_type: shipping.cash_receipt_type ?? null,
+      cash_receipt_number: shipping.cash_receipt_number ?? null,
+    })
+    .select()
+    .single();
+
+  if (orderError || !order) {
+    console.error('create order error', orderError);
+    return null;
+  }
+
+  const orderItems = items.map((item) => {
+    const optionAdd = (item.selected_options ?? []).reduce((s, o) => s + (o.price_addition ?? 0), 0);
+    const optionLabel = item.selected_options && item.selected_options.length > 0
+      ? item.selected_options.map(o => `${o.name}: ${o.value}`).join(', ')
+      : null;
+    const unitPrice = shipping.channel === 'b2b'
+      ? (item.product?.b2b_price ?? item.product?.club_price ?? 0)
+      : (item.product?.club_price ?? 0);
+    return {
+      order_id: (order as any).id,
+      product_id: item.product_id,
+      product_name: optionLabel ? `${item.product?.name ?? '알 수 없는 상품'} (${optionLabel})` : (item.product?.name ?? '알 수 없는 상품'),
+      product_image: shipping.channel === 'b2b'
+        ? (item.product?.b2b_image_url ?? item.product?.image_url ?? null)
+        : (item.product?.image_url ?? null),
+      quantity: item.quantity,
+      unit_price: unitPrice + optionAdd,
+      original_price: item.product?.original_price ?? 0,
+    };
   });
-  if (error || !order) throw new Error(error?.message || '주문 생성에 실패했습니다.');
-  if (!skipClearCart) await clearCart(userId, shipping.channel ?? 'member');
+
+  const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
+  if (itemsError) console.error('create order items error', itemsError);
+
+  if (!skipClearCart) {
+    await clearCart(userId, shipping.channel ?? 'member');
+  }
+
   return order as Order;
 }
 
@@ -690,6 +751,7 @@ export async function confirmOrderPayment(orderId: string, paymentId: string): P
       body: JSON.stringify({ paymentId, orderId }),
     });
     if (verifyRes.ok) {
+      await updateOrderStatus(orderId, 'paid');
       return { ok: true };
     }
     const verifyBody = await verifyRes.json().catch(() => ({}));
@@ -725,6 +787,13 @@ export async function createPendingCardPayment(input: {
   const { data: userData } = await supabase.auth.getUser();
   if (!userData.user) return { ok: false, error: '로그인이 필요합니다.' };
 
+  await supabase
+    .from('subscription_payments')
+    .delete()
+    .eq('user_id', userData.user.id)
+    .eq('status', 'pending')
+    .eq('payment_method', 'card');
+
   const { error } = await supabase.from('subscription_payments').insert({
     user_id: userData.user.id,
     plan_id: input.planId,
@@ -735,6 +804,7 @@ export async function createPendingCardPayment(input: {
     billing_period: input.period,
   });
   if (error) {
+    if (error.code === '23505') return { ok: true };
     return { ok: false, error: error.message };
   }
   return { ok: true };

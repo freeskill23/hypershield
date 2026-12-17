@@ -4,9 +4,10 @@ import {
 } from 'lucide-react';
 import { Product, Setting, SelectedOption, CartItemWithProduct } from '../lib/types';
 import { formatKRW, formatPhoneNumber } from '../lib/format';
-import { getSettingValue, createGuestOrder } from '../lib/data';
-import { requestProductPayment, generatePaymentId, isPaymentConfigured, resumePendingPayment } from '../lib/payment';
-import { GuestCartItem } from '../lib/guestCart';
+import { getSettingValue, createGuestOrder, cancelGuestOrder } from '../lib/data';
+import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
+import { supabaseUrl, supabaseAnonKey } from '../lib/supabase';
+import { GuestCartItem, clearGuestCart } from '../lib/guestCart';
 import AddressSearchButton from './AddressSearchButton';
 
 interface Props {
@@ -27,9 +28,10 @@ function isValidPhoneNumber(phone: string): boolean {
 }
 
 // 비회원(게스트) 결제 화면 — 로그인 없이 일반 판매가로 카드 결제
-export default function GuestCheckout({ products, settings, cartItems, buyNow, onBack }: Props) {
+export default function GuestCheckout({ products, settings, cartItems, buyNow, onBack, onComplete }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ orderId: string } | null>(null);
   const [form, setForm] = useState({
     guest_name: '',
     guest_phone: '',
@@ -72,12 +74,10 @@ export default function GuestCheckout({ products, settings, cartItems, buyNow, o
       setError('연락처를 올바른 형식으로 입력해 주세요. 예: 010-0000-0000');
       return;
     }
-    if (busy) return;
-    if (resumePendingPayment('guest')) return;
     setBusy(true);
     setError(null);
     try {
-      if (!isPaymentConfigured()) {
+      if (!isPaymentConfigured() || !supabaseUrl) {
         setError('결제 서비스를 사용할 수 없습니다.');
         return;
       }
@@ -109,15 +109,58 @@ export default function GuestCheckout({ products, settings, cartItems, buyNow, o
         ? (checkoutItems[0].product.name)
         : `상품 ${checkoutItems.length}건 결제`;
 
-      if (Number(created.total_amount) !== finalAmount) {
-        setError('상품 가격 또는 배송비가 변경되었습니다. 새로고침 후 다시 확인해 주세요. 결제되지 않았습니다.');
+      const response = await requestProductPayment({
+        paymentId,
+        orderName,
+        totalAmount: finalAmount,
+        customer: {
+          fullName: form.guest_name,
+          phoneNumber: form.guest_phone,
+          email: form.guest_email || undefined,
+        },
+        redirectUrl: window.location.origin + window.location.pathname + '#checkout',
+      });
+
+      if (response && response.code) {
+        await cancelGuestOrder(created.order_id, paymentId);
+        setError(response.message || '결제에 실패했습니다.');
         return;
       }
-      await requestProductPayment({
-        context:{paymentId,kind:'guest',orderId:created.order_id,buyNow:isBuyNow},
-        orderName,totalAmount:Number(created.total_amount),
-        customer:{fullName:form.guest_name,phoneNumber:form.guest_phone,email:form.guest_email||undefined},
-      });
+      if (!response) {
+        await cancelGuestOrder(created.order_id, paymentId);
+        setError('결제가 완료되지 않았습니다.');
+        return;
+      }
+
+      const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
+      let verified = false;
+      let verifyError: string | null = null;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 15000)));
+        try {
+          const verifyRes = await fetch(verifyUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer guest:${created.order_id}:${paymentId}`,
+              apikey: supabaseAnonKey,
+            },
+            body: JSON.stringify({ paymentId, orderId: created.order_id }),
+          });
+          if (verifyRes.ok) { verified = true; break; }
+          const verifyBody = await verifyRes.json().catch(() => ({}));
+          verifyError = verifyBody.error || '결제 확인에 실패했습니다.';
+        } catch {
+          verifyError = '결제 확인 중 오류가 발생했습니다.';
+        }
+      }
+      if (verified) {
+        if (!isBuyNow) clearGuestCart();
+        setDone({ orderId: created.order_id });
+        onComplete();
+        return;
+      }
+      setError(verifyError || '카드 결제는 완료되었지만 주문 확인이 지연되고 있습니다. 잠시 후 다시 확인해 주세요.');
     } catch (e: any) {
       setError(e.message || '주문 중 오류가 발생했습니다.');
     } finally {
@@ -125,6 +168,33 @@ export default function GuestCheckout({ products, settings, cartItems, buyNow, o
     }
   }
 
+  if (done) {
+    return (
+      <div className="mx-auto max-w-lg space-y-5">
+        <div className="card-surface p-8 text-center">
+          <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-xl bg-green-500/10">
+            <Check className="h-7 w-7 text-green-500" />
+          </div>
+          <h1 className="font-gothic text-xl font-bold text-slate-800">주문이 완료되었습니다</h1>
+          <p className="mt-3 text-sm text-slate-500">
+            주문 번호 <span className="font-mono font-medium text-slate-700">{done.orderId.slice(0, 8)}</span>
+            <br />
+            배송 현황은 문자 안내드립니다.
+          </p>
+          <button onClick={onComplete} className="btn-primary mt-6 px-6 py-3 text-sm">쇼핑 계속하기</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (checkoutItems.length === 0) {
+    return (
+      <div className="grid place-items-center py-20 text-slate-500">
+        <p>주문할 상품이 없습니다.</p>
+        <button onClick={onBack} className="btn-ghost mt-4 px-4 py-2 text-sm"><ArrowLeft className="inline h-4 w-4" /> 쇼핑몰</button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">
