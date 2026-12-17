@@ -7,6 +7,8 @@ const corsHeaders = {
 };
 
 const PORTONE_API_SECRET = Deno.env.get("PORTONE_API_SECRET") ?? "";
+// verify_jwt=false: 비회원 공동구매 검증은 게스트 주문 토큰(guest:<order>:<paymentId>)으로
+// 자체 인증하므로 게이트웨이 JWT 검증을 거치지 않는다 (함수 내부에서 검증 수행).
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
