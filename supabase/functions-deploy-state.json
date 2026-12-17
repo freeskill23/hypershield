@@ -25,6 +25,10 @@
       "hasChanged": false,
       "hash": "653014d71fc437cc4a3d054902e30ea4d2abe171a2305c1bdb5afeda8395f6f4"
     },
+    "group-buy-verify-biz": {
+      "hasChanged": false,
+      "hash": "5a4b61bcd125d7d0afeb422fb4f30aec670042c452a756895aa7f90f0cbfb74d"
+    },
     "portone-webhook": {
       "hasChanged": false,
       "hash": "fb35415df8cb6a4b8a890458d6e735d78e522fc1d26a3935cc86b93c4b1497ff"
@@ -32,10 +36,6 @@
     "verify-payment": {
       "hasChanged": false,
       "hash": "0fe4dfec0dc28140e755bb2fbdaf6fe89d7b3877e02ba2adc4c9adc795d9f855"
-    },
-    "group-buy-verify-biz": {
-      "hasChanged": false,
-      "hash": "e802f369e39fcb163656a16ce98883a2b6815bc9e50214794fcd0fb94f4b4bd8"
     }
   }
 }

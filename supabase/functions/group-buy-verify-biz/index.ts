@@ -32,7 +32,7 @@ function digitsOnly(s: string): string {
 function isValidBusinessNumber(no: string): boolean {
   const digits = digitsOnly(no);
   if (digits.length !== 10) return false;
-  const weights = [1, 3, 7, 1, 1, 7, 1, 3, 5];
+  const weights = [1, 3, 7, 1, 3, 7, 1, 3, 5];
   let sum = 0;
   for (let i = 0; i < 9; i++) {
     sum += Number(digits[i]) * weights[i];
