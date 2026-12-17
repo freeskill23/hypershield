@@ -28,7 +28,7 @@ interface ExtractedInfo {
 function isValidBusinessNumber(no: string): boolean {
   const digits = no.replace(/\D/g, '');
   if (digits.length !== 10) return false;
-  const w = [1, 3, 7, 1, 1, 7, 1, 3, 5];
+  const w = [1, 3, 7, 1, 3, 7, 1, 3, 5];
   let sum = 0;
   for (let i = 0; i < 9; i++) sum += Number(digits[i]) * w[i];
   const check = (10 - ((sum + Math.floor((Number(digits[8]) * 5) / 10)) % 10)) % 10;
