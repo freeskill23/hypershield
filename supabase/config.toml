@@ -20,4 +20,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.verify-payment]
+verify_jwt = true
+
+[functions.group-buy-verify-biz]
 verify_jwt = false
