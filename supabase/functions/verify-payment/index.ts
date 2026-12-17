@@ -178,6 +178,16 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    // 공동구매 주문: 결제가 확인된 건만 판매 실적에 반영 (결제ID unique — 중복 반영은 멱등하게 무시)
+    {
+      const { error: markError } = await adminClient.rpc("group_buy_mark_paid", {
+        p_order_id: isGuestOrder ? null : orderId,
+        p_guest_order_id: isGuestOrder ? orderId : null,
+        p_portone_payment_id: paymentId,
+      });
+      if (markError) console.error("verify-payment: group_buy_mark_paid failed", markError);
+    }
+
     return json({ ok: true, paid: true });
   } catch (error) {
     console.error("verify-payment error", error);

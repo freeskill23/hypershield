@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { LogOut, User, ShoppingCart, Building2 } from 'lucide-react';
+import { LogOut, User, ShoppingCart, Building2, Users } from 'lucide-react';
 import { AuthProvider, useAuth } from './lib/auth';
 import {
   useProducts, useCategories, useOrders, useUserOrderItems, useProfiles, usePosts,
@@ -26,8 +26,10 @@ import B2BGate from './components/B2BGate';
 import AdminApp from './components/AdminApp';
 import ErrorBoundary from './components/ErrorBoundary';
 import { logPageView } from './lib/analytics';
+import { useGroupBuys } from './lib/groupBuy';
+import GroupBuyView from './components/GroupBuyView';
 
-type Route =
+export type Route =
   | { name: 'landing' }
   | { name: 'board' }
   | { name: 'post'; postId: string }
@@ -39,6 +41,8 @@ type Route =
   | { name: 'subscribe' }
   | { name: 'b2b_apply' }
   | { name: 'shipping_policy' }
+  | { name: 'group_buys' }
+  | { name: 'group_buy'; slug: string }
   | { name: 'mypage' };
 
 function routeToHash(r: Route): string {
@@ -53,6 +57,8 @@ function routeToHash(r: Route): string {
     case 'subscribe': return '#subscribe';
     case 'b2b_apply': return '#b2b-apply';
     case 'shipping_policy': return '#shipping-policy';
+    case 'group_buys': return '#group-buys';
+    case 'group_buy': return `#group-buy/${r.slug}`;
     case 'checkout': return '#checkout';
     case 'mypage': return '#mypage';
   }
@@ -70,6 +76,8 @@ function hashToRoute(hash: string): Route {
   if (h === 'trials') return { name: 'trials' };
   if (h === 'subscribe') return { name: 'subscribe' };
   if (h === 'b2b-apply') return { name: 'b2b_apply' };
+  if (h === 'group-buys') return { name: 'group_buys' };
+  if (h.startsWith('group-buy/')) return { name: 'group_buy', slug: h.slice(10) };
   if (h === 'shipping-policy') return { name: 'shipping_policy' };
   if (h === 'mypage') return { name: 'mypage' };
   return { name: 'landing' };
@@ -100,6 +108,7 @@ function Shell() {
   const reviewsHook = useReviews(true);
   const trialsHook = useTrialApplications(profile?.id, authReady);
   const b2bHook = useMyB2BApplication(profile?.id);
+  const groupBuysHook = useGroupBuys(true);
 
   // 로그인한 사용자가 'member'인데 사업자몰 경로로 접근하면 승인 여부에 따라 분기
   useEffect(() => {
@@ -215,7 +224,8 @@ function Shell() {
     if (hash === 'board') setRoute({ name: 'board' });
     else if (hash.startsWith('post/')) setRoute({ name: 'post', postId: hash.slice(5) });
     else if (hash === 'shop' || hash.startsWith('shop/') || hash === 'b2b-apply'
-      || hash.startsWith('product/') || hash === 'cart' || hash === 'checkout') {
+      || hash.startsWith('product/') || hash === 'cart' || hash === 'checkout'
+      || hash === 'group-buys' || hash.startsWith('group-buy/')) {
       setRoute(hashToRoute(hash));
     } else setRoute({ name: 'landing' });
   }, [profile, showAuth, loading]);
@@ -236,8 +246,9 @@ function Shell() {
   }
 
   if (!profile) {
-    // 게스트(비회원)도 상품 목록/상세/장바구니/결제 흐름을 이용할 수 있다.
-    if (route.name === 'shop' || route.name === 'product' || route.name === 'cart' || route.name === 'checkout') {
+    // 게스트(비회원)도 상품 목록/상세/장바구니/결제/공동구매 흐름을 이용할 수 있다.
+    if (route.name === 'shop' || route.name === 'product' || route.name === 'cart' || route.name === 'checkout'
+      || route.name === 'group_buys' || route.name === 'group_buy') {
       return (
         <ErrorBoundary>
           <GuestShell
@@ -303,6 +314,7 @@ function Shell() {
         posts={postsHook.items}
         plans={plansHook.items}
         settings={settingsHook.items}
+        groupBuys={groupBuysHook.items}
         cartItems={cartHook.items}
         addresses={addressesHook.items}
         inquiries={inquiriesHook.items}
@@ -325,7 +337,7 @@ function ShellContent({
   channel, onSwitchChannel, b2bApplication, b2bRefresh,
   products, categories, orders, orderItems, profiles, posts, plans, settings,
   cartItems, addresses, inquiries, reviews, trials, onRefreshCart, cartCount,
-  buyNowItem, onBuyNow, onGoBoard, onGoTrials, onSubscribe,
+  buyNowItem, onBuyNow, onGoBoard, onGoTrials, onSubscribe, groupBuys,
 }: {
   profile: Profile;
   route: Route;
@@ -352,6 +364,7 @@ function ShellContent({
   onRefreshCart: () => void;
   cartCount: number;
   buyNowItem: { product: Product; quantity: number; selected_options?: SelectedOption[] } | null;
+  groupBuys: any[];
   onBuyNow: (item: { product: Product; quantity: number; selected_options?: SelectedOption[] }) => void;
   onGoBoard: () => void;
   onGoTrials: () => void;
@@ -400,6 +413,14 @@ function ShellContent({
                 </button>
               </>
             )}
+            <button
+              onClick={() => navigate({ name: 'group_buys' })}
+              className={`flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition ${
+                route.name === 'group_buys' || route.name === 'group_buy' ? 'text-cyan' : 'text-slate-400 hover:text-slate-700'
+              }`}
+            >
+              <Users className="h-4 w-4" /> 공동구매
+            </button>
             <button
               onClick={() => navigate({ name: 'cart' })}
               className={`relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition ${
@@ -513,6 +534,18 @@ function ShellContent({
           )
         ) : route.name === 'shipping_policy' ? (
           <ShippingPolicy onBack={() => navigate({ name: 'shop' })} />
+        ) : route.name === 'group_buys' || route.name === 'group_buy' ? (
+          <GroupBuyView
+            groupBuys={groupBuys}
+            products={products}
+            channel={channel}
+            isAuthenticated={true}
+            profile={profile}
+            selectedSlug={route.name === 'group_buy' ? route.slug : null}
+            onSelectProduct={(id) => navigate({ name: 'product', productId: id })}
+            onBack={() => navigate({ name: 'shop' })}
+            onRefreshProfile={refreshAll}
+          />
         ) : route.name === 'mypage' ? (
           <MyPage
             profile={profile}

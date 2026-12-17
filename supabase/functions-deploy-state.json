@@ -31,7 +31,11 @@
     },
     "verify-payment": {
       "hasChanged": false,
-      "hash": "7da0694ba5c7ef87e657c2981d390968c5faeeafb5cbf7cbe1759ed65eaa6eb4"
+      "hash": "0fe4dfec0dc28140e755bb2fbdaf6fe89d7b3877e02ba2adc4c9adc795d9f855"
+    },
+    "group-buy-verify-biz": {
+      "hasChanged": false,
+      "hash": "e802f369e39fcb163656a16ce98883a2b6815bc9e50214794fcd0fb94f4b4bd8"
     }
   }
 }

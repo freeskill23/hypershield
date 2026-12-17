@@ -10,7 +10,7 @@ import {
 // Collection hooks
 // ============================================================
 
-function useCollection<T>(
+export function useCollection<T>(
   table: string,
   order?: { column: string; ascending?: boolean },
   enabled: boolean = true,
