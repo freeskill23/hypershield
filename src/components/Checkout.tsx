@@ -4,9 +4,9 @@ import {
 } from 'lucide-react';
 import { CartItemWithProduct, Address, Setting, Product, SelectedOption, TrialApplication, ShopChannel } from '../lib/types';
 import { formatKRW, formatPhoneNumber } from '../lib/format';
-import { clearCart, createOrder, getSettingValue, updateOrderStatus, cancelStalePendingOrder } from '../lib/data';
-import { requestProductPayment, generatePaymentId, isPaymentConfigured } from '../lib/payment';
-import { supabase, supabaseUrl, supabaseAnonKey } from '../lib/supabase';
+import { createOrder, getSettingValue } from '../lib/data';
+import { requestProductPayment, generatePaymentId, isPaymentConfigured, resumePendingPayment } from '../lib/payment';
+import { supabase } from '../lib/supabase';
 import AddressSearchButton from './AddressSearchButton';
 
 interface Props {
@@ -150,6 +150,9 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
       setError('현금영수증 발급 번호를 입력해 주세요.');
       return;
     }
+    if (busy) return;
+    if (paymentMethod === 'card' && resumePendingPayment('order', userId)) return;
+    if (paymentMethod === 'card' && !isPaymentConfigured()) { setError('카드 결제 설정이 완료되지 않았습니다.'); return; }
     setBusy(true);
     setError(null);
     try {
@@ -177,62 +180,15 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
           return;
         }
 
-        const response = await requestProductPayment({
-          paymentId,
-          orderName,
-          totalAmount: finalAmount,
-          customer: {
-            fullName: shippingData.recipient_name,
-            phoneNumber: shippingData.recipient_phone,
-            email: userData.user?.email,
-          },
-          redirectUrl: window.location.origin + window.location.pathname + '#checkout',
+        if (order.total_amount !== finalAmount) {
+          setError('상품 가격 또는 배송비가 변경되었습니다. 새로고침 후 다시 확인해 주세요. 결제되지 않았습니다.');
+          return;
+        }
+        await requestProductPayment({
+          context: {paymentId, kind:'order', orderId:order.id, owner:userId, channel, buyNow:isBuyNow},
+          orderName, totalAmount:order.total_amount,
+          customer:{fullName:shippingData.recipient_name,phoneNumber:shippingData.recipient_phone,email:userData.user?.email},
         });
-
-        if (response && response.code) {
-          // Payment failed or user closed the popup — cancel the pending order so it doesn't linger
-          await cancelStalePendingOrder(order.id);
-          setError(response.message || '결제에 실패했습니다.');
-          return;
-        }
-
-        if (!response) {
-          // No payment response (user closed popup, network error) — cancel the pending order
-          await cancelStalePendingOrder(order.id);
-          setError('결제가 완료되지 않았습니다.');
-          return;
-        }
-
-        const verifyUrl = `${supabaseUrl}/functions/v1/verify-payment`;
-        let verified = false;
-        let verifyError: string | null = null;
-        for (let attempt = 0; attempt < 8; attempt++) {
-          if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(3000 * attempt, 15000)));
-          try {
-            const verifyRes = await fetch(verifyUrl, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token ?? ''}`,
-                apikey: supabaseAnonKey,
-              },
-              body: JSON.stringify({ paymentId, orderId: order.id }),
-            });
-            if (verifyRes.ok) { verified = true; break; }
-            const verifyBody = await verifyRes.json().catch(() => ({}));
-            verifyError = verifyBody.error || '결제 확인에 실패했습니다.';
-          } catch {
-            verifyError = '결제 확인 중 오류가 발생했습니다.';
-          }
-        }
-        if (verified) {
-          await updateOrderStatus(order.id, 'paid');
-          await clearCart(userId, channel);
-          onComplete();
-          return;
-        }
-        // 결제창 성공만으로는 주문을 완료하지 않고 서버 검증 결과를 기다린다.
-        setError(verifyError || '카드 결제는 완료되었지만 주문 확인이 지연되고 있습니다. 잠시 후 다시 확인해 주세요.');
         return;
       } else {
         const order = await createOrder(userId, checkoutItems, {
@@ -246,13 +202,7 @@ export default function Checkout({ cartItems, buyNowItem, addresses, userId, set
           cash_receipt_number: paymentMethod === 'manual' && cashReceipt.requested ? cashReceipt.number : null,
         }, 0, isBuyNow, shippingFee);
         if (order) {
-          if (paymentMethod === 'card') {
-            await updateOrderStatus(order.id, 'paid');
-            await clearCart(userId, channel);
-            onComplete();
-          } else {
-            setManualOrder({ id: order.id, totalAmount: order.total_amount });
-          }
+          setManualOrder({ id: order.id, totalAmount: order.total_amount });
         } else {
           setError('주문 생성에 실패했습니다.');
         }

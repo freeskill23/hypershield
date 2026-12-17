@@ -4,8 +4,7 @@ import { AuthProvider, useAuth } from './lib/auth';
 import {
   useProducts, useCategories, useOrders, useUserOrderItems, useProfiles, usePosts,
   useSubscriptionPlans, useCart, useAddresses, useSettings, useInquiries, useReviews,
-  useTrialApplications, getMyPendingCardOrders, confirmOrderPayment,
-  getMyPendingCardPayments, confirmManualSubscriptionPayment, useMyB2BApplication,
+  useTrialApplications, useMyB2BApplication,
 } from './lib/data';
 import { Profile, Post, Setting, Product, SelectedOption, Inquiry, TrialApplication, ShopChannel, B2BApplication } from './lib/types';
 import Gatekeeper from './components/Gatekeeper';
@@ -25,6 +24,7 @@ import MyTrials from './components/MyTrials';
 import B2BGate from './components/B2BGate';
 import AdminApp from './components/AdminApp';
 import ErrorBoundary from './components/ErrorBoundary';
+import PaymentResult from './components/PaymentResult';
 import { logPageView } from './lib/analytics';
 
 type Route =
@@ -118,54 +118,6 @@ function Shell() {
     setChannel(next);
     try { localStorage.setItem('shop_channel', next); } catch {}
   }, []);
-
-  useEffect(() => {
-    if (!profile) return;
-    let cancelled = false;
-    (async () => {
-      const pending = await getMyPendingCardOrders();
-      for (const order of pending) {
-        let confirmed = false;
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          if (cancelled) return;
-          if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, Math.min(3000 * attempt, 12000)));
-          const result = await confirmOrderPayment(order.id, order.portone_payment_id);
-          if (result.ok) {
-            confirmed = true;
-            break;
-          }
-        }
-        if (confirmed) {
-          ordersHook.refresh();
-          if (window.location.hash === '#checkout') {
-            setBuyNowItem(null);
-            setRoute({ name: 'mypage' });
-            window.history.replaceState({}, '', '#mypage');
-          }
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (!profile) return;
-    let cancelled = false;
-    (async () => {
-      const pending = await getMyPendingCardPayments();
-      for (const payment of pending) {
-        if (cancelled) return;
-        const result = await confirmManualSubscriptionPayment({
-          paymentId: payment.portone_payment_id,
-          planId: payment.plan_id,
-          period: payment.billing_period === 'annual' ? 'annual' : 'monthly',
-          amount: payment.amount,
-        });
-        if (result.ok) refreshAuth();
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [profile?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshAll = useCallback(() => {
     refreshAuth();
@@ -568,6 +520,7 @@ function ShellContent({
 }
 
 function AppRouter() {
+  const [isPaymentResult, setIsPaymentResult] = useState(() => window.location.hash === "#payment-result");
   const [isAdminRoute, setIsAdminRoute] = useState(
     () => window.location.hash.replace('#', '').startsWith('admin'),
   );
@@ -575,11 +528,13 @@ function AppRouter() {
   useEffect(() => {
     const onHashChange = () => {
       setIsAdminRoute(window.location.hash.replace('#', '').startsWith('admin'));
+      setIsPaymentResult(window.location.hash === '#payment-result');
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  if (isPaymentResult) return <PaymentResult />;
   if (isAdminRoute) {
     return <AdminApp onBackToSite={() => { window.location.replace(window.location.pathname + window.location.search); }} />;
   }

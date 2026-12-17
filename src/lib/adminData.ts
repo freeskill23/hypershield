@@ -1,5 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { adminSupabase, isAdminSupabaseConfigured } from './adminSupabase';
+import { supabaseUrl, supabaseAnonKey } from './supabase';
+import { withDeadline } from './payment';
 import {
   Profile, SubscriptionPlan, Category, Product, ProductOption, Order, OrderItem, Post, Setting, Inquiry, Review, TrialApplication,
   B2BApplication, B2BApplicationStatus, ProductChannel,
@@ -689,4 +691,18 @@ export function analyzeVisitorLogs(logs: VisitorLogRow[]): AnalyticsData {
     dailyCounts,
     recentVisits: logs.slice(0, 50),
   };
+}
+
+
+export async function recheckCardPayment(paymentId: string): Promise<{ok:boolean;state?:string;status?:string;error?:string}> {
+  if (!adminSupabase) return {ok:false,error:'관리자 세션이 없습니다.'};
+  try {
+    const token=(await withDeadline(adminSupabase.auth.getSession(),5000)).data.session?.access_token;
+    if (!token) return {ok:false,error:'관리자 로그인이 필요합니다.'};
+    const response=await fetch(supabaseUrl+'/functions/v1/verify-payment',{
+      method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,apikey:supabaseAnonKey},
+      body:JSON.stringify({paymentId}),signal:AbortSignal.timeout(30000),
+    });
+    return await response.json().catch(()=>({ok:false,error:'결제 확인 응답 오류'}));
+  } catch { return {ok:false,error:'결제 확인 요청 실패. 서버 로그를 확인해 주세요.'}; }
 }

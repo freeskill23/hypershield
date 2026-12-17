@@ -24,7 +24,7 @@ import {
   createAdminReview, deleteAdminReview,
   approveTrialApplication, rejectTrialApplication, shipTrialApplication, completeTrialApplication, deleteTrialApplication,
   fetchPendingBankTransfers, confirmBankTransferPayment, rejectBankTransferPayment,
-  fetchCardSubscriptionPayments,
+  fetchCardSubscriptionPayments, recheckCardPayment,
   fetchVisitorLogs, analyzeVisitorLogs,
   reviewB2BApplication, createB2BLicenseUrl, revokeB2BAccess,
 } from '../lib/adminData';
@@ -215,6 +215,19 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const [pendingTransfers, setPendingTransfers] = useState<any[]>([]);
   const [cardPayments, setCardPayments] = useState<any[]>([]);
   const [cardPaymentsLoading, setCardPaymentsLoading] = useState(false);
+  const [recheckId,setRecheckId]=useState('');
+  const [recheckBusy,setRecheckBusy]=useState(false);
+  const [recheckMessage,setRecheckMessage]=useState('');
+  async function handleRecheck() {
+    if (recheckBusy || !recheckId.trim()) return;
+    setRecheckBusy(true); setRecheckMessage('');
+    try {
+      const result=await recheckCardPayment(recheckId.trim());
+      setRecheckMessage(result.ok ? '실제 카드 승인 및 DB 반영 확인 완료' : (result.error || ('현재 포트원 상태: '+(result.status||'확인 지연'))));
+      if(result.ok) { void loadCardPayments(); refresh(); }
+    } catch { setRecheckMessage('확인 실패. 잠시 후 다시 확인하세요.'); }
+    finally {setRecheckBusy(false);}
+  }
   const [transferLoading, setTransferLoading] = useState(false);
   const [bankNameVal, setBankNameVal] = useState('');
   const [bankAccountVal, setBankAccountVal] = useState('');
@@ -2229,6 +2242,15 @@ export default function AdminDashboard({ profile, products, categories, orders, 
             <button onClick={loadCardPayments} className="btn-ghost px-4 py-2 text-sm">
               <Loader2 className={`h-4 w-4 ${cardPaymentsLoading ? 'animate-spin' : ''}`} /> 새로고침
             </button>
+          </div>
+          <div className="card-surface space-y-2 p-4">
+            <label className="block text-sm font-medium text-slate-800">기존 카드 결제 재확인 (멤버십 · 상품 · 비회원)</label>
+            <div className="flex flex-wrap gap-2">
+              <input className="min-w-0 flex-1 rounded border border-slate-300 p-2 text-sm" value={recheckId} onChange={e=>setRecheckId(e.target.value)} placeholder="포트원 paymentId" />
+              <button className="btn-primary px-4 py-2 text-sm" disabled={recheckBusy || !recheckId.trim()} onClick={()=>void handleRecheck()}>{recheckBusy?'확인 중':'재확인'}</button>
+            </div>
+            {recheckMessage && <p className="text-sm text-slate-600">{recheckMessage}</p>}
+            <p className="text-xs text-slate-500">실제 승인된 새 주문만 자동 반영하며, 기존 주문은 수동 대조가 필요합니다. 신규 청구·환불은 발생하지 않습니다.</p>
           </div>
           {cardPaymentsLoading ? (
             <div className="card-surface grid place-items-center py-16 text-center">
