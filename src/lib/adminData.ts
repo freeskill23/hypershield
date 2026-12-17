@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { adminSupabase, isAdminSupabaseConfigured } from './adminSupabase';
 import {
   Profile, SubscriptionPlan, Category, Product, ProductOption, Order, OrderItem, Post, Setting, Inquiry, Review, TrialApplication,
-  B2BApplication, B2BApplicationStatus, ProductChannel,
+  B2BApplication, B2BApplicationStatus, ProductChannel, GuestOrder,
 } from './types';
 
 function useAdminCollection<T>(
@@ -56,6 +56,10 @@ export function useAdminCategories(enabled: boolean = true) {
 }
 export function useAdminOrders(enabled: boolean = true) {
   return useAdminCollection<Order>('orders', { column: 'created_at', ascending: false }, enabled);
+}
+
+export function useAdminGuestOrders(enabled: boolean = true) {
+  return useAdminCollection<GuestOrder>('guest_orders', { column: 'created_at', ascending: false }, enabled);
 }
 
 export function useAdminOrderItems(enabled: boolean = true) {
@@ -294,6 +298,24 @@ export async function batchDeleteOrders(orderIds: string[]) {
   if (!isAdminSupabaseConfigured || !adminSupabase || orderIds.length === 0) return;
   const { error } = await adminSupabase.from('orders').delete().in('id', orderIds);
   if (error) throw new Error(`일괄 주문 삭제 실패: ${error.message}`);
+}
+
+// ============================================================
+// Guest orders (비회원 주문 — 공동구매 비회원 참여 포함)
+// ============================================================
+
+export async function updateGuestOrderStatus(
+  orderId: string,
+  status: Order['status'],
+  extra?: Partial<Pick<GuestOrder, 'carrier' | 'tracking_number' | 'shipped_at' | 'delivered_at' | 'cancelled_at'>>,
+) {
+  if (!isAdminSupabaseConfigured || !adminSupabase) return;
+  const patch: Record<string, any> = { status, ...extra };
+  if (status === 'shipped' && !extra?.shipped_at) patch.shipped_at = new Date().toISOString();
+  if (status === 'delivered' && !extra?.delivered_at) patch.delivered_at = new Date().toISOString();
+  if (status === 'cancelled' && !extra?.cancelled_at) patch.cancelled_at = new Date().toISOString();
+  const { error } = await adminSupabase.from('guest_orders').update(patch).eq('id', orderId);
+  if (error) throw new Error(`비회원 주문 상태 변경 실패: ${error.message}`);
 }
 
 export async function setProfileRole(user_id: string, role: 'member' | 'admin') {

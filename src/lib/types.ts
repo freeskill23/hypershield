@@ -316,10 +316,12 @@ export interface GroupBuy {
 
 export interface GuestOrder {
   id: string;
+  user_id: string | null;
   total_amount: number;
   status: OrderStatus;
   guest_name: string;
   guest_phone: string;
+  company_name: string | null;
   guest_email: string | null;
   items: GuestOrderItem[];
   recipient_name: string;
@@ -332,4 +334,10 @@ export interface GuestOrder {
   portone_payment_id: string | null;
   created_at: string;
   paid_at: string | null;
+  cancelled_at: string | null;
+  group_buy_id: string | null;
+  carrier: string | null;
+  tracking_number: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
 }

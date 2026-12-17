@@ -105,7 +105,7 @@ export default function GroupBuyBizVerify({ groupBuyId, profile, onVerified, onC
         setShowUpgradePopup(isMember && profile?.b2b_status !== 'approved');
         if (!isMember || profile?.b2b_status === 'approved') {
           onVerified({ guestToken: result.guestToken, ntsStatus: 'verified', alreadyApproved: result.alreadyApproved },
-            '사업자 확인이 완료되었습니다. 아래에서 결제를 진행해 주세요.');
+            '사업자등록증 제출이 완료되었습니다. 바로 공동구매에 참여하실 수 있습니다.');
         }
       } else if (result.ntsStatus === 'failed') {
         setVerified('failed');
@@ -146,7 +146,7 @@ export default function GroupBuyBizVerify({ groupBuyId, profile, onVerified, onC
 
   const handleUpgradeNo = () => {
     setShowUpgradePopup(false);
-    onVerified({ guestToken, ntsStatus: 'verified' }, '사업자 확인이 완료되었습니다. 이번 공동구매만 이용하실 수 있습니다.');
+    onVerified({ guestToken, ntsStatus: 'verified' }, '사업자등록증 제출이 완료되었습니다. 바로 공동구매에 참여하실 수 있습니다.');
   };
 
   if (verified === 'verified' || verified === 'manual') {
@@ -154,14 +154,12 @@ export default function GroupBuyBizVerify({ groupBuyId, profile, onVerified, onC
       <div className="card-surface space-y-4 p-5">
         <div className="flex items-center gap-2 font-bold text-slate-800">
           <ShieldCheck className={`h-5 w-5 ${verified === 'verified' ? 'text-green-500' : 'text-cyan'}`} />
-          {verified === 'verified' ? '사업자 확인 완료' : '서류 제출 완료'}
+          사업자 확인 완료
         </div>
-        {ntsMessage && <p className="text-sm text-slate-600">{ntsMessage}</p>}
+        <p className="text-sm font-medium text-slate-800">사업자등록증 제출이 완료되었습니다. 바로 공동구매에 참여하실 수 있습니다.</p>
         <button
           onClick={() => onVerified({ guestToken, ntsStatus: verified },
-            verified === 'verified'
-              ? '사업자 확인이 완료되었습니다. 아래에서 결제를 진행해 주세요.'
-              : '서류 제출이 완료되어 이 공동구매에 참여하실 수 있습니다. 아래에서 결제를 진행해 주세요.')}
+            '사업자등록증 제출이 완료되었습니다. 바로 공동구매에 참여하실 수 있습니다.')}
           className="btn-gold flex w-full items-center justify-center gap-2 py-3"
         >
           <Check className="h-4 w-4" /> 공동구매 결제로 이동

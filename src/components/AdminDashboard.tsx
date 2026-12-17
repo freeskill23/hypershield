@@ -8,7 +8,7 @@ import {
   Power, ShieldCheck, Building2, Receipt,
 } from 'lucide-react';
 import {
-  Profile, Product, ProductOption, Category, Order, OrderItem, Post, SubscriptionPlan, OrderStatus, Setting, Inquiry, Review, TrialApplication, TrialStatus, CafeMembership, SpecialMemberStatus, B2BApplication,
+  Profile, Product, ProductOption, Category, Order, OrderItem, Post, SubscriptionPlan, OrderStatus, Setting, Inquiry, Review, TrialApplication, TrialStatus, CafeMembership, SpecialMemberStatus, B2BApplication, GuestOrder,
 } from '../lib/types';
 import { formatKRW, formatDate, formatDateTime, calcDiscountRate, formatPhoneNumber, getRemainingDays, formatKCPTransactionDate } from '../lib/format';
 import {
@@ -16,7 +16,7 @@ import {
   createCategory, updateCategory, deleteCategory,
   createPost, updatePost, deletePost,
   createPlan, updatePlan, deletePlan,
-  updateOrderStatus, batchUpdateOrderStatus, deleteOrder, batchDeleteOrders, setProfileRole, deleteProfile, setSpecialMemberStatus, batchSetSpecialMemberStatus,
+  updateOrderStatus, batchUpdateOrderStatus, deleteOrder, batchDeleteOrders, updateGuestOrderStatus, setProfileRole, deleteProfile, setSpecialMemberStatus, batchSetSpecialMemberStatus,
   changeMemberGrade, batchChangeMemberGrade, manuallyActivateSubscription, deactivateSubscription,
   updateSetting, getSettingValue,
   resetMemberPassword,
@@ -34,6 +34,7 @@ import RichTextEditor from './RichTextEditor';
 import { DEFAULT_SHIPPING_POLICY_HTML } from './ShippingPolicy';
 import AdminGroupBuys from './AdminGroupBuys';
 import AdminOutreach from './AdminOutreach';
+import { adminSupabase } from '../lib/adminSupabase';
 
 type Tab = 'overview' | 'products' | 'b2b_products' | 'b2b_applications' | 'group_buys' | 'outreach' | 'orders' | 'members' | 'posts' | 'admin_board' | 'plans' | 'inquiries' | 'reviews' | 'trials' | 'bank_transfers' | 'analytics';
 type OrderSubTab = 'all' | 'pending' | 'paid' | 'shipped' | 'delivered' | 'past_delivered' | 'cancelled' | 'cancel_request' | 'group_buy';
@@ -71,7 +72,7 @@ function isNewer(iso: string | null, ts: number): boolean {
 }
 
 interface Props {
-  profile: Profile; products: Product[]; categories: Category[]; orders: Order[]; orderItems: OrderItem[];
+  profile: Profile; products: Product[]; categories: Category[]; orders: Order[]; guestOrders: GuestOrder[]; orderItems: OrderItem[];
   profiles: Profile[]; posts: Post[]; plans: SubscriptionPlan[]; settings: Setting[]; inquiries: Inquiry[]; reviews: Review[]; trials: TrialApplication[]; b2bApplications: B2BApplication[]; refresh: () => void;
 }
 
@@ -138,7 +139,7 @@ const ShippingField = ({ label, value, onSave, type = 'text', hint }: { label: s
   );
 };
 
-export default function AdminDashboard({ profile, products, categories, orders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, b2bApplications, refresh }: Props) {
+export default function AdminDashboard({ profile, products, categories, orders, guestOrders, orderItems, profiles, posts, plans, settings, inquiries, reviews, trials, b2bApplications, refresh }: Props) {
   const parseAdminTab = (): Tab => {
     const h = window.location.hash.replace('#admin', '').replace(/^\//, '').split('/')[0];
     const valid: Tab[] = ['overview', 'products', 'b2b_products', 'b2b_applications', 'group_buys', 'outreach', 'orders', 'members', 'posts', 'admin_board', 'plans', 'inquiries', 'reviews', 'trials', 'bank_transfers', 'analytics'];
@@ -296,9 +297,11 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   const stats = useMemo(() => ({
     totalMembers: profiles.length,
     activeSubs: profiles.filter(p => p.subscription_status === 'active').length,
-    totalOrders: orders.length,
-    confirmedRevenue: orders.filter(o => ['paid', 'preparing', 'shipped', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total_amount, 0),
-  }), [profiles, orders]);
+    totalOrders: orders.length + guestOrders.length,
+    confirmedRevenue:
+      orders.filter(o => ['paid', 'preparing', 'shipped', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total_amount, 0) +
+      guestOrders.filter(o => ['paid', 'preparing', 'shipped', 'delivered'].includes(o.status)).reduce((s, o) => s + o.total_amount, 0),
+  }), [profiles, orders, guestOrders]);
 
   const pendingApprovals = useMemo(() => ({
     special: profiles.filter(p => p.special_member_status === 'requested').length,
@@ -361,25 +364,35 @@ export default function AdminDashboard({ profile, products, categories, orders, 
   }, [profiles, orders, plans]);
 
   const orderSubTabConfig = orderSubTabs.find(t => t[0] === orderSubTab) ?? orderSubTabs[0];
+  // 회원 주문 + 비회원 주문을 하나의 목록으로 통합 (게스트는 isGuest 플래그로 구분)
+  const allOrders: (Order | GuestOrder)[] = useMemo(() => {
+    const merged: (Order | GuestOrder)[] = [
+      ...orders.map(o => o),
+      ...guestOrders.map(g => g as unknown as Order),
+    ];
+    return merged.sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
+  }, [orders, guestOrders]);
+  const isGuestOrder = (o: Order | GuestOrder): o is GuestOrder =>
+    guestOrders.some(g => g.id === o.id);
   const filteredOrders = useMemo(() => {
     if (orderSubTab === 'cancel_request') {
-      return orders.filter(o => o.cancel_requested_at && o.status !== 'cancelled');
+      return allOrders.filter(o => !isGuestOrder(o) && o.cancel_requested_at && o.status !== 'cancelled');
     }
     if (orderSubTab === 'group_buy') {
-      return orders.filter(o => o.group_buy_id && orderSubTabConfig[2].includes(o.status));
+      return allOrders.filter(o => o.group_buy_id && orderSubTabConfig[2].includes(o.status));
     }
     if (orderSubTab === 'delivered') {
-      return orders.filter(o => o.status === 'delivered' && isSameMonth(o.delivered_at));
+      return allOrders.filter(o => o.status === 'delivered' && isSameMonth(o.delivered_at));
     }
     if (orderSubTab === 'past_delivered') {
-      return orders.filter(o => o.status === 'delivered' && !isSameMonth(o.delivered_at));
+      return allOrders.filter(o => o.status === 'delivered' && !isSameMonth(o.delivered_at));
     }
-    return orders.filter(o => orderSubTabConfig[2].includes(o.status));
-  }, [orders, orderSubTabConfig, orderSubTab]);
+    return allOrders.filter(o => orderSubTabConfig[2].includes(o.status));
+  }, [allOrders, orderSubTabConfig, orderSubTab]);
 
   const newCounts = useMemo(() => {
     const c: Record<string, number> = {};
-    c.orders = orders.filter(o => isNewer(o.created_at, lastSeen.orders ?? 0)).length;
+    c.orders = allOrders.filter(o => isNewer(o.created_at, lastSeen.orders ?? 0)).length;
     c.inquiries = inquiries.filter(i => isNewer(i.created_at, lastSeen.inquiries ?? 0)).length;
     c.reviews = reviews.filter(r => isNewer(r.created_at, lastSeen.reviews ?? 0)).length;
     c.bank_transfers = pendingTransfers.filter(t => isNewer(t.created_at, lastSeen.bank_transfers ?? 0)).length;
@@ -389,7 +402,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     ).length;
     c.members = profiles.filter(p => isNewer(p.created_at, lastSeen.members ?? 0)).length;
     return c;
-  }, [orders, inquiries, reviews, pendingTransfers, trials, profiles, lastSeen]);
+  }, [allOrders, inquiries, reviews, pendingTransfers, trials, profiles, lastSeen]);
 
   const filteredProducts = useMemo(() => {
     if (!productSearch.trim()) return products;
@@ -604,24 +617,46 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     await updateOrderStatus(o.id, 'shipped', { tracking_number: ti.number.trim(), carrier: ti.carrier || o.carrier });
     setTracking(prev => { const n = { ...prev }; delete n[o.id]; return n; }); refresh();
   }
+  // 비회원(게스트) 주문용 상태 변경/배송 처리 — 같은 UI를 재사용한다
+  async function handleOrderStatusAny(o: Order | GuestOrder, status: OrderStatus) {
+    if (isGuestOrder(o)) {
+      await updateGuestOrderStatus(o.id, status);
+    } else {
+      await updateOrderStatus(o.id, status);
+    }
+    setOrderSubTab(status === 'paid' ? 'paid' : status === 'shipped' ? 'shipped' : status === 'delivered' ? 'delivered' : status === 'cancelled' ? 'cancelled' : orderSubTab);
+    refresh();
+  }
+  async function handleShipOrderAny(o: Order | GuestOrder) {
+    const ti = tracking[o.id];
+    if (!ti?.number.trim() || !(ti.carrier || o.carrier)) return;
+    if (isGuestOrder(o)) {
+      await updateGuestOrderStatus(o.id, 'shipped', { tracking_number: ti.number.trim(), carrier: ti.carrier || o.carrier });
+    } else {
+      await updateOrderStatus(o.id, 'shipped', { tracking_number: ti.number.trim(), carrier: ti.carrier || o.carrier });
+    }
+    setTracking(prev => { const n = { ...prev }; delete n[o.id]; return n; }); refresh();
+  }
   async function handleBatchOrderStatus(status: OrderStatus) {
-    const eligibleIds = orders.filter(o => orderSelectedIds.has(o.id) && o.status === 'pending').map(o => o.id);
-    if (eligibleIds.length === 0) return;
+    const eligible = allOrders.filter(o => orderSelectedIds.has(o.id) && o.status === 'pending');
+    if (eligible.length === 0) return;
     setBusy(true);
     try {
-      await batchUpdateOrderStatus(eligibleIds, status);
+      await Promise.all(eligible.map(o => handleOrderStatusAny(o, status)));
       setOrderSelectedIds(new Set());
       setOrderSubTab(status === 'paid' ? 'paid' : status === 'shipped' ? 'shipped' : status === 'delivered' ? 'delivered' : orderSubTab);
       refresh();
     } finally { setBusy(false); }
   }
   async function handleBatchDeleteOrders() {
-    const eligibleIds = orders.filter(o => orderSelectedIds.has(o.id) && o.status === 'cancelled').map(o => o.id);
+    const eligibleIds = allOrders.filter(o => orderSelectedIds.has(o.id) && o.status === 'cancelled');
     if (eligibleIds.length === 0) return;
     if (!confirm(`선택한 주문 ${eligibleIds.length}건을 삭제하시겠습니까? 삭제된 주문은 복구할 수 없습니다.`)) return;
     setBusy(true);
     try {
-      await batchDeleteOrders(eligibleIds);
+      await Promise.all(eligibleIds.map(o => isGuestOrder(o)
+        ? adminSupabase!.from('guest_orders').delete().eq('id', o.id)
+        : batchDeleteOrders([o.id])));
       setOrderSelectedIds(new Set());
       refresh();
     } catch (e: any) {
@@ -629,16 +664,18 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     } finally { setBusy(false); }
   }
   async function handleBatchDeleteOrdersAll() {
-    const eligibleIds = orders.filter(o => orderSelectedIds.has(o.id)).map(o => o.id);
-    if (eligibleIds.length === 0) return;
-    const hasActive = orders.some(o => orderSelectedIds.has(o.id) && ['pending', 'paid', 'preparing', 'shipped'].includes(o.status));
+    const eligible = allOrders.filter(o => orderSelectedIds.has(o.id));
+    if (eligible.length === 0) return;
+    const hasActive = eligible.some(o => ['pending', 'paid', 'preparing', 'shipped'].includes(o.status));
     const msg = hasActive
-      ? `선택한 주문 ${eligibleIds.length}건을 삭제하시겠습니까?\n\n주의: 진행 중인 주문(결제 대기/완료/배송 중)이 포함되어 있습니다. 삭제 후 복구할 수 없으며, 회원에게 별도로 안내해야 합니다.`
-      : `선택한 주문 ${eligibleIds.length}건을 삭제하시겠습니까? 삭제된 주문은 복구할 수 없습니다.`;
+      ? `선택한 주문 ${eligible.length}건을 삭제하시겠습니까?\n\n주의: 진행 중인 주문(결제 대기/완료/배송 중)이 포함되어 있습니다. 삭제 후 복구할 수 없으며, 회원에게 별도로 안내해야 합니다.`
+      : `선택한 주문 ${eligible.length}건을 삭제하시겠습니까? 삭제된 주문은 복구할 수 없습니다.`;
     if (!confirm(msg)) return;
     setBusy(true);
     try {
-      await batchDeleteOrders(eligibleIds);
+      await Promise.all(eligible.map(o => isGuestOrder(o)
+        ? adminSupabase!.from('guest_orders').delete().eq('id', o.id)
+        : batchDeleteOrders([o.id])));
       setOrderSelectedIds(new Set());
       refresh();
     } catch (e: any) {
@@ -646,7 +683,7 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     } finally { setBusy(false); }
   }
   async function handleBatchShipOrders() {
-    const eligibleOrders = orders.filter(o => orderSelectedIds.has(o.id) && (o.status === 'paid' || o.status === 'preparing'));
+    const eligibleOrders = allOrders.filter(o => orderSelectedIds.has(o.id) && (o.status === 'paid' || o.status === 'preparing'));
     if (eligibleOrders.length === 0) return;
     const missing: string[] = [];
     for (const o of eligibleOrders) {
@@ -664,7 +701,9 @@ export default function AdminDashboard({ profile, products, categories, orders, 
         const ti = tracking[o.id];
         const num = ti?.number.trim() || o.tracking_number!.trim();
         const carrier = ti?.carrier || o.carrier || shipDefaultCarrier;
-        return updateOrderStatus(o.id, 'shipped', { tracking_number: num, carrier });
+        return isGuestOrder(o)
+          ? updateGuestOrderStatus(o.id, 'shipped', { tracking_number: num, carrier })
+          : updateOrderStatus(o.id, 'shipped', { tracking_number: num, carrier });
       }));
       setOrderSelectedIds(new Set());
       setTracking(prev => { const n = { ...prev }; for (const o of eligibleOrders) delete n[o.id]; return n; });
@@ -673,15 +712,22 @@ export default function AdminDashboard({ profile, products, categories, orders, 
     } finally { setBusy(false); }
   }
   function downloadOrdersAsExcel() {
-    const selectedOrders = orders.filter(o => orderSelectedIds.has(o.id));
+    const selectedOrders = allOrders.filter(o => orderSelectedIds.has(o.id));
     if (selectedOrders.length === 0) return;
     const escapeCell = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const rows = selectedOrders.flatMap((o, orderIdx) => {
-      const items = orderItems.filter(i => i.order_id === o.id);
+      const guest = isGuestOrder(o);
+      const guestItems = guest ? (o as GuestOrder).items : [];
+      const items = guest
+        ? guestItems.map(i => ({ product_name: i.product_name, quantity: i.quantity, unit_price: i.unit_price }))
+        : orderItems.filter(i => i.order_id === o.id).map(i => ({ product_name: i.product_name, quantity: i.quantity, unit_price: i.unit_price }));
       const list = items.length > 0 ? items : [{ product_name: '주문 상품 정보 없음', quantity: 0, unit_price: 0 } as any];
+      const ordererName = guest
+        ? `${(o as GuestOrder).guest_name} (비회원)`
+        : (profiles.find(p => p.id === o.user_id)?.full_name ?? '비회원');
       const bg = orderIdx % 2 === 0 ? ' style="background:#ffffff"' : ' style="background:#f3f4f6"';
       return list.map(item =>
-        `<tr${bg}><td>${escapeCell(formatDateTime(o.created_at))}</td><td>${escapeCell(o.id.slice(0, 8))}</td><td>${escapeCell(o.recipient_name ?? '')}</td><td>${escapeCell(profiles.find(p => p.id === o.user_id)?.full_name ?? '비회원')}</td><td>${escapeCell(`${o.address ?? ''} ${o.address_detail ?? ''}`)}</td><td style="mso-number-format:'\\@'">${escapeCell(formatPhoneNumber(o.recipient_phone ?? ''))}</td><td>${escapeCell(item.product_name)}</td><td>${item.quantity}</td><td>${formatKRW(item.unit_price)}</td><td>${formatKRW(item.unit_price * item.quantity)}</td><td>${escapeCell(o.shipping_message ?? '')}</td></tr>`
+        `<tr${bg}><td>${escapeCell(formatDateTime(o.created_at))}</td><td>${escapeCell(o.id.slice(0, 8))}</td><td>${escapeCell(o.recipient_name ?? '')}</td><td>${escapeCell(ordererName)}</td><td>${escapeCell(`${o.address ?? ''} ${o.address_detail ?? ''}`)}</td><td style="mso-number-format:'\\@'">${escapeCell(formatPhoneNumber(o.recipient_phone ?? ''))}</td><td>${escapeCell(item.product_name)}</td><td>${item.quantity}</td><td>${formatKRW(item.unit_price)}</td><td>${formatKRW(item.unit_price * item.quantity)}</td><td>${escapeCell(o.shipping_message ?? '')}</td></tr>`
       ).join('');
     }).join('');
     const html = `<table border="1"><thead><tr style="background:#e2e8f0;font-weight:bold"><th>날짜</th><th>주문번호</th><th>주문자명</th><th>회원명</th><th>주소</th><th>연락처</th><th>주문상품</th><th>수량</th><th>단가</th><th>금액</th><th>배송메세지</th></tr></thead><tbody>${rows}</tbody></table>`;
@@ -1796,12 +1842,12 @@ export default function AdminDashboard({ profile, products, categories, orders, 
           <div className="flex flex-wrap gap-2 border-b border-navy-700 pb-2">
             {orderSubTabs.map(([key, label, statuses]) => {
               const count = key === 'cancel_request'
-                  ? orders.filter(o => o.cancel_requested_at && o.status !== 'cancelled').length
+                  ? allOrders.filter(o => !isGuestOrder(o) && o.cancel_requested_at && o.status !== 'cancelled').length
                   : key === 'delivered'
-                    ? orders.filter(o => o.status === 'delivered' && isSameMonth(o.delivered_at)).length
+                    ? allOrders.filter(o => o.status === 'delivered' && isSameMonth(o.delivered_at)).length
                     : key === 'past_delivered'
-                      ? orders.filter(o => o.status === 'delivered' && !isSameMonth(o.delivered_at)).length
-                      : orders.filter(o => statuses.includes(o.status)).length;
+                      ? allOrders.filter(o => o.status === 'delivered' && !isSameMonth(o.delivered_at)).length
+                      : allOrders.filter(o => statuses.includes(o.status)).length;
               const active = orderSubTab === key;
               return (
                 <button key={key} onClick={() => { setOrderSubTab(key); setOrderSelectedIds(new Set()); }}
@@ -1819,15 +1865,22 @@ export default function AdminDashboard({ profile, products, categories, orders, 
               {filteredOrders.map(o => {
                 const sc = orderStatusConfig[o.status] ?? fallbackOrderStatus;
                 const ti = tracking[o.id];
+                const guest = isGuestOrder(o);
+                const guestItems = guest ? (o as GuestOrder).items : [];
+                const ordererProfile = guest ? null : profiles.find(p => p.id === o.user_id);
+                const displayCompanyName = guest
+                  ? ((o as GuestOrder).company_name ?? '')
+                  : (ordererProfile?.b2b_company_name ?? '');
                 return (
                   <div key={o.id} className="card-surface p-4">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <label className="flex items-start gap-3"><input type="checkbox" checked={orderSelectedIds.has(o.id)} onChange={() => setOrderSelectedIds(prev => { const n = new Set(prev); if (n.has(o.id)) n.delete(o.id); else n.add(o.id); return n; })} className="mt-1 h-4 w-4 rounded" />
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="font-gothic text-base font-semibold text-slate-800">{o.recipient_name ?? '알 수 없음'}</h3>
+                          <h3 className="font-gothic text-base font-semibold text-slate-800">{guest ? (o as GuestOrder).recipient_name : (o.recipient_name ?? '알 수 없음')}</h3>
                           <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${sc.cls}`}>{o.status === 'pending' && <Clock className="h-3 w-3" />}{sc.label}</span>
-                          {o.payment_method === 'manual' && (
+                          <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium ${guest ? 'border-slate-400 text-slate-500 bg-slate-100' : 'border-cyan/40 bg-cyan/5 text-cyan'}`}>{guest ? '비회원' : '회원'}</span>
+                          {o.payment_method === 'manual' && !guest && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-gold/5 px-2 py-0.5 text-xs font-medium text-gold">무통장입금</span>
                           )}
                           {o.group_buy_id && (
@@ -1838,7 +1891,14 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                           <span>주문번호:</span>
                           <code className="font-mono text-slate-600">{o.id.slice(0, 8)}</code>
                         </div>
-                        {(() => {
+                        {guest ? (() => {
+                          const g = o as GuestOrder;
+                          return (
+                            <div className="mt-0.5 text-xs text-slate-500">
+                              주문자: <span className="font-medium text-slate-700">{g.guest_name}</span>{g.guest_email && <span className="text-slate-400"> ({g.guest_email})</span>}
+                            </div>
+                          );
+                        })() : (() => {
                           const orderer = profiles.find(p => p.id === o.user_id);
                           const ordererName = orderer?.full_name ?? '비회원';
                           const isDifferent = ordererName !== o.recipient_name;
@@ -1848,17 +1908,22 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                             </div>
                           );
                         })()}
+                        {displayCompanyName && (
+                          <div className="mt-0.5 text-xs text-slate-500">상호명: <span className="font-medium text-slate-700">{displayCompanyName}</span></div>
+                        )}
                         <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-slate-500">
                           <span className="flex items-center gap-1"><Calendar className="h-3 w-3" /> {formatDateTime(o.created_at)}</span>
                           <span className="flex items-center gap-1 text-cyan"><Banknote className="h-3 w-3" /> {formatKRW(o.total_amount)}</span>
                           {o.shipping_fee > 0 && <span className="text-slate-500">(배송비 {formatKRW(o.shipping_fee)} 포함)</span>}
-                          {o.points_used > 0 && <span>포인트 사용 {formatKRW(o.points_used)}</span>}
+                          {!guest && o.points_used > 0 && <span>포인트 사용 {formatKRW(o.points_used)}</span>}
                         </div>
-                        {o.address && <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-400"><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span>{o.address} {o.address_detail} · {o.recipient_phone}</span></div>}
+                        {o.address && <div className="mt-2 flex items-start gap-1.5 text-xs text-slate-400"><MapPin className="mt-0.5 h-3 w-3 shrink-0" /><span>{o.address} {o.address_detail} · {guest ? (o as GuestOrder).recipient_phone : o.recipient_phone}</span></div>}
                         {o.tracking_number && <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-400"><Truck className="h-3 w-3" /><span>{o.carrier} {o.tracking_number}</span></div>}
-                        <div className="mt-2 text-xs text-slate-500">상품: {orderItems.filter(i => i.order_id === o.id).map(i => `${i.product_name} x ${i.quantity}`).join(', ') || '주문 상품 정보 없음'}</div>
+                        <div className="mt-2 text-xs text-slate-500">상품: {guest
+                          ? guestItems.map(i => `${i.product_name} x ${i.quantity}`).join(', ') || '주문 상품 정보 없음'
+                          : orderItems.filter(i => i.order_id === o.id).map(i => `${i.product_name} x ${i.quantity}`).join(', ') || '주문 상품 정보 없음'}</div>
                         {o.shipping_message && <div className="mt-1 text-xs text-slate-500">배송 메세지: {o.shipping_message}</div>}
-                        {o.cash_receipt_requested && (
+                        {!guest && o.cash_receipt_requested && (
                           <div className="mt-2 rounded-lg border border-cyan/30 bg-cyan/5 p-3">
                             <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan">
                               <Receipt className="h-3.5 w-3.5" /> 현금영수증 {o.cash_receipt_type === 'business' ? '지출증빙' : '소득공제'} · {o.cash_receipt_number}
@@ -1886,17 +1951,17 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                             </div>
                           </div>
                         )}
-                        {o.combined_shipping && (
+                        {!guest && o.combined_shipping && (
                           <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-cyan/30 bg-cyan/5 px-2.5 py-1.5 text-xs font-medium text-cyan">
                             <Package className="h-3.5 w-3.5" /> 체험단 합배송
-                            {o.trial_application_id && <span className="text-slate-500">(신청번호: {o.trial_application_id.slice(0, 8)})</span>}
+                            {(o as Order).trial_application_id && <span className="text-slate-500">(신청번호: {(o as Order).trial_application_id!.slice(0, 8)})</span>}
                           </div>
                         )}
                       </div>
                       </label>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-navy-700 pt-3">
-                      {o.cancel_requested_at && o.status !== 'cancelled' && (
+                      {!guest && o.cancel_requested_at && o.status !== 'cancelled' && (
                         <div className="mt-3 rounded-lg border border-gold/30 bg-gold/5 p-3">
                           <div className="flex items-center gap-1.5 text-xs font-semibold text-gold-light"><Clock className="h-3.5 w-3.5" /> 회원 취소 요청</div>
                           <div className="mt-1.5 space-y-0.5 text-xs text-slate-600">
@@ -1909,22 +1974,22 @@ export default function AdminDashboard({ profile, products, categories, orders, 
                             )}
                             {o.cancel_type === 'card' && <p className="text-slate-500">카드 결제 자동 취소 — 별도 조치 불필요</p>}
                           </div>
-                          <button onClick={() => handleOrderStatus(o, 'cancelled')} className="btn-primary mt-2 px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 취소 완료 처리</button>
+                          <button onClick={() => handleOrderStatusAny(o, 'cancelled')} className="btn-primary mt-2 px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 취소 완료 처리</button>
                         </div>
                       )}
                       {o.status === 'pending' && (<>
-                        <button onClick={() => handleOrderStatus(o, 'paid')} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 결제 확인</button>
-                        <button onClick={() => handleOrderStatus(o, 'cancelled')} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400"><XCircle className="h-3.5 w-3.5" /> 주문 취소</button>
+                        <button onClick={() => handleOrderStatusAny(o, 'paid')} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 결제 확인</button>
+                        <button onClick={() => handleOrderStatusAny(o, 'cancelled')} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400"><XCircle className="h-3.5 w-3.5" /> 주문 취소</button>
                       </>)}
                       {(o.status === 'paid' || o.status === 'preparing') && (
                         <div className="flex flex-wrap items-center gap-2">
                           <select value={ti?.carrier ?? o.carrier ?? shipDefaultCarrier} onChange={e => setTracking(prev => ({ ...prev, [o.id]: { carrier: e.target.value, number: ti?.number ?? o.tracking_number ?? '' } }))} className="input-field h-8 w-32 px-2 py-1 text-xs">{CARRIERS.map(c => <option key={c} value={c}>{c}</option>)}</select>
                           <input value={ti?.number ?? o.tracking_number ?? ''} onChange={e => setTracking(prev => ({ ...prev, [o.id]: { carrier: ti?.carrier ?? o.carrier ?? shipDefaultCarrier, number: e.target.value } }))} placeholder="운송장 번호" className="input-field h-8 w-40 px-2 py-1 text-xs" />
-                          <button onClick={() => handleShipOrder(o)} className="btn-primary px-3 py-1.5 text-xs"><Truck className="h-3.5 w-3.5" /> 배송 진행</button>
-                          <button onClick={() => handleOrderStatus(o, 'cancelled')} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400"><XCircle className="h-3.5 w-3.5" /> 취소</button>
+                          <button onClick={() => handleShipOrderAny(o)} className="btn-primary px-3 py-1.5 text-xs"><Truck className="h-3.5 w-3.5" /> 배송 진행</button>
+                          <button onClick={() => handleOrderStatusAny(o, 'cancelled')} className="btn-ghost px-3 py-1.5 text-xs hover:text-red-400"><XCircle className="h-3.5 w-3.5" /> 취소</button>
                         </div>
                       )}
-                      {o.status === 'shipped' && <button onClick={() => handleOrderStatus(o, 'delivered')} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 배송 완료</button>}
+                      {o.status === 'shipped' && <button onClick={() => handleOrderStatusAny(o, 'delivered')} className="btn-primary px-3 py-1.5 text-xs"><CheckCircle2 className="h-3.5 w-3.5" /> 배송 완료</button>}
                     </div>
                   </div>
                 );

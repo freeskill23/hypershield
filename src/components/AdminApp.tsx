@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { LogOut, Shield } from 'lucide-react';
 import { AdminAuthProvider, useAdminAuth } from '../lib/adminAuth';
 import {
-  useAdminProducts, useAdminCategories, useAdminOrders, useAdminOrderItems, useAdminProfiles,
+  useAdminProducts, useAdminCategories, useAdminOrders, useAdminGuestOrders, useAdminOrderItems, useAdminProfiles,
   useAdminPosts, useAdminPlans, useAdminSettings, useAdminInquiries, useAdminReviews, useAdminTrialApplications,
   useAdminB2BApplications,
 } from '../lib/adminData';
@@ -15,6 +15,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
   const productsHook = useAdminProducts(!!profile);
   const categoriesHook = useAdminCategories(!!profile);
   const ordersHook = useAdminOrders(!!profile);
+  const guestOrdersHook = useAdminGuestOrders(!!profile);
   const orderItemsHook = useAdminOrderItems(!!profile);
   const profilesHook = useAdminProfiles(!!profile);
   const postsHook = useAdminPosts(!!profile);
@@ -29,6 +30,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
     productsHook.refresh();
     categoriesHook.refresh();
     ordersHook.refresh();
+    guestOrdersHook.refresh();
     orderItemsHook.refresh();
     profilesHook.refresh();
     postsHook.refresh();
@@ -38,7 +40,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
     reviewsHook.refresh();
     trialsHook.refresh();
     b2bHook.refresh();
-  }, [productsHook, categoriesHook, ordersHook, orderItemsHook, profilesHook, postsHook, plansHook, settingsHook, inquiriesHook, reviewsHook, trialsHook, b2bHook]);
+  }, [productsHook, categoriesHook, ordersHook, guestOrdersHook, orderItemsHook, profilesHook, postsHook, plansHook, settingsHook, inquiriesHook, reviewsHook, trialsHook, b2bHook]);
 
   if (loading) {
     return (
@@ -85,6 +87,7 @@ function AdminAppInner({ onBackToSite }: { onBackToSite: () => void }) {
           products={productsHook.items}
           categories={categoriesHook.items}
           orders={ordersHook.items}
+          guestOrders={guestOrdersHook.items}
           orderItems={orderItemsHook.items}
           profiles={profilesHook.items}
           posts={postsHook.items}

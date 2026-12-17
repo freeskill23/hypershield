@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Users, Clock, Package, Loader2, Check, ShieldCheck, Building2 } from 'lucide-react';
+import { Users, Clock, Package, Loader2, Check, ShieldCheck, Building2, ShoppingCart } from 'lucide-react';
 import { Product, GroupBuy, Profile, ShopChannel } from '../lib/types';
 import { formatKRW, formatDateTime } from '../lib/format';
 import { computeGroupBuyStatus, groupBuyStatusLabel, quoteGroupBuy, attachGroupBuyOrder } from '../lib/groupBuy';
@@ -33,6 +33,9 @@ export default function GroupBuyView({
   const [success, setSuccess] = useState<string | null>(null);
   // 결제 완료 후에만 성공 화면으로 전환 (인증 안내는 구매 화면 안에 표시)
   const [purchaseDone, setPurchaseDone] = useState(false);
+  // 결제 완료 화면에 표시할 주문 정보 (서버 확인 후 표시)
+  const [purchaseInfo, setPurchaseInfo] = useState<{ orderId: string; paymentId: string; productName: string; quantity: number; totalAmount: number } | null>(null);
+  const [purchaseCheck, setPurchaseCheck] = useState<'idle' | 'checking' | 'ok' | 'fail'>('idle');
   const [showBizVerify, setShowBizVerify] = useState(false);
   // 비회원 사업자 확인 완료 토큰 — 검증 통과 시에만 사업자 공동구매 구매 가능
   const [guestBizToken, setGuestBizToken] = useState<string | null>(null);
@@ -74,11 +77,50 @@ export default function GroupBuyView({
     if (message) setSuccess(message);
   };
 
-  const handlePurchaseComplete = () => {
+  const handlePurchaseComplete = (info: { orderId: string; paymentId: string; productName: string; quantity: number; totalAmount: number }) => {
     setPurchaseDone(true);
-    setSuccess('공동구매 결제가 완료되었습니다. 배송은 입력하신 주소로 진행됩니다.');
+    setSuccess('공동구매 결제가 완료되었습니다.');
+    setPurchaseInfo(info);
+    setPurchaseCheck('ok');
     onRefreshProfile();
   };
+
+  // 리디렉션 복귀·새로고침 시 서버에 실제 결제 상태를 재확인 (verify-payment 멱등 재호출)
+  useEffect(() => {
+    if (!selected) return;
+    const raw = window.localStorage.getItem('gb_pending_purchase');
+    if (!raw) return;
+    let pending: { orderId: string; paymentId: string; productName: string; quantity: number; totalAmount: number } | null = null;
+    try { pending = JSON.parse(raw); } catch { window.localStorage.removeItem('gb_pending_purchase'); return; }
+    if (!pending?.orderId || !pending?.paymentId) { window.localStorage.removeItem('gb_pending_purchase'); return; }
+    window.localStorage.removeItem('gb_pending_purchase');
+    setPurchaseCheck('checking');
+    setPurchaseInfo(pending);
+    (async () => {
+      try {
+        const { data: sessionData } = await supabase!.auth.getSession();
+        const token = sessionData.session?.access_token ?? `guest:${pending!.orderId}:${pending!.paymentId}`;
+        const res = await fetch(`${supabaseUrl}/functions/v1/verify-payment`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ paymentId: pending!.paymentId, orderId: pending!.orderId }),
+        });
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.ok && body?.paid) {
+          setPurchaseDone(true);
+          setSuccess('공동구매 결제가 완료되었습니다.');
+          setPurchaseCheck('ok');
+        } else {
+          // 취소·실패·대기 — 완료 화면을 표시하지 않는다
+          setPurchaseDone(false);
+          setPurchaseCheck('fail');
+        }
+      } catch {
+        setPurchaseDone(false);
+        setPurchaseCheck('fail');
+      }
+    })();
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (selected) {
     const st = computeGroupBuyStatus(selected);
@@ -141,10 +183,31 @@ export default function GroupBuyView({
           </div>
         </div>
 
-        {purchaseDone && success ? (
-          <div className="card-surface border-green-500/40 p-5 text-center">
-            <Check className="mx-auto h-8 w-8 text-green-500" />
-            <p className="mt-2 font-medium text-slate-800">{success}</p>
+        {purchaseDone && purchaseCheck === 'ok' ? (
+          <div className="card-surface mx-auto max-w-md space-y-4 p-6 text-center">
+            <Check className="mx-auto h-10 w-10 text-green-500" />
+            <h2 className="font-gothic text-xl font-bold text-slate-800">공동구매 결제가 완료되었습니다.</h2>
+            <p className="text-sm text-slate-500">하이퍼쉴드를 이용해 주셔서 감사합니다.</p>
+            {purchaseInfo && (
+              <div className="space-y-1.5 rounded-lg border border-navy-700 bg-slate-50 p-4 text-left text-sm">
+                <div className="mb-2 text-xs font-semibold text-slate-500">주문 정보</div>
+                <div className="flex justify-between"><span className="text-slate-500">주문번호</span><span className="font-mono text-slate-800">{purchaseInfo.orderId.slice(0, 8)}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">상품명</span><span className="max-w-[60%] text-right text-slate-800">{purchaseInfo.productName}</span></div>
+                <div className="flex justify-between"><span className="text-slate-500">구매 수량</span><span className="text-slate-800">{purchaseInfo.quantity}개</span></div>
+                <div className="flex justify-between border-t border-navy-700 pt-1.5 font-bold"><span className="text-slate-600">총 결제금액 (배송비 포함)</span><span className="text-cyan">{formatKRW(purchaseInfo.totalAmount)}</span></div>
+              </div>
+            )}
+            <div className="rounded-lg border border-navy-700 bg-slate-50 p-4 text-left text-xs leading-relaxed text-slate-600">
+              <p className="font-semibold text-slate-700">배송 안내</p>
+              <p className="mt-1">공동구매 특성상 상품 발송까지 최대 7일이 소요될 수 있습니다. 최대한 빠르게 받아보실 수 있도록 준비하겠습니다. 감사합니다.</p>
+            </div>
+            <button onClick={() => { setSelected(null); setPurchaseDone(false); setPurchaseInfo(null); setSuccess(null); }} className="btn-gold flex w-full items-center justify-center gap-2 py-3">
+              <ShoppingCart className="h-4 w-4" /> 쇼핑몰로 돌아가기
+            </button>
+          </div>
+        ) : purchaseDone && purchaseCheck === 'checking' ? (
+          <div className="card-surface grid place-items-center p-10 text-center text-sm text-slate-500">
+            <Loader2 className="mb-3 h-6 w-6 animate-spin text-cyan" /> 결제 확인 중...
           </div>
         ) : purchasable && !showBizVerify ? (
           <div className="card-surface space-y-4 p-5">
@@ -248,7 +311,7 @@ export default function GroupBuyView({
           {list.map((gb) => {
             const st = computeGroupBuyStatus(gb);
             return (
-              <button key={gb.id} onClick={() => { setSelected(gb); setQuantity(1); setQuote(null); setSuccess(null); setPurchaseDone(false); setGuestBizToken(null); }}
+              <button key={gb.id} onClick={() => { setSelected(gb); setQuantity(1); setQuote(null); setSuccess(null); setPurchaseDone(false); setPurchaseInfo(null); setGuestBizToken(null); }}
                 className="card-surface group overflow-hidden text-left transition hover:border-cyan/40 hover:shadow-card-lg">
                 <div className="relative aspect-square overflow-hidden bg-navy-900">
                   {gb.image_url ? (
@@ -347,6 +410,10 @@ export default function GroupBuyView({
       if (!attached.ok) throw new Error(attached.error ?? '공동구매 참여 자격 확인에 실패했습니다.');
       const confirmedAmount = attached.totalAmount!;
 
+      // 리디렉션 복귀·새로고침 시 서버 상태 재확인용 잔여 정보 저장
+      const purchaseRecord = { orderId, paymentId, productName: selected.title, quantity, totalAmount: confirmedAmount };
+      window.localStorage.setItem('gb_pending_purchase', JSON.stringify(purchaseRecord));
+
       // 결제 요청 → 서버 검증 (기존 verify-payment 재사용, 결제 코드 미변경)
       const redirectUrl = `${window.location.origin}${window.location.pathname}#group-buy/${selected.share_slug}`;
       if (isAuthenticated && profile) {
@@ -355,7 +422,7 @@ export default function GroupBuyView({
           customer: { fullName: profile.full_name, email: profile.email },
           redirectUrl,
         });
-        if (response && 'code' in (response as any)) throw new Error((response as any).message ?? '결제가 취소되었습니다.');
+        if (response && 'code' in (response as any)) { window.localStorage.removeItem('gb_pending_purchase'); throw new Error((response as any).message ?? '결제가 취소되었습니다.'); }
         const { data: sessionData } = await supabase!.auth.getSession();
         const verifyRes = await fetch(`${supabaseUrl}/functions/v1/verify-payment`, {
           method: 'POST',
@@ -370,7 +437,7 @@ export default function GroupBuyView({
           customer: {},
           redirectUrl,
         });
-        if (response && 'code' in (response as any)) throw new Error((response as any).message ?? '결제가 취소되었습니다.');
+        if (response && 'code' in (response as any)) { window.localStorage.removeItem('gb_pending_purchase'); throw new Error((response as any).message ?? '결제가 취소되었습니다.'); }
         const verifyRes = await fetch(`${supabaseUrl}/functions/v1/verify-payment`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer guest:${orderId}:${paymentId}` },
@@ -380,8 +447,10 @@ export default function GroupBuyView({
         if (!verifyRes.ok || !verifyBody?.ok) throw new Error(verifyBody?.error ?? '결제 확인에 실패했습니다.');
       }
 
-      handlePurchaseComplete();
+      window.localStorage.removeItem('gb_pending_purchase');
+      handlePurchaseComplete(purchaseRecord);
     } catch (e: any) {
+      window.localStorage.removeItem('gb_pending_purchase');
       setError(e.message ?? '결제 중 문제가 발생했습니다.');
     } finally {
       setBusy(false);
