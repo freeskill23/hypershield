@@ -1,218 +1,26 @@
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
-};
+import * as PortOne from "npm:@portone/server-sdk@0.20.4";
+import { findPayment, reconcile, validId } from "../_shared/payment.ts";
 
-const PORTONE_API_SECRET = Deno.env.get("PORTONE_API_SECRET") ?? "";
-const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
-const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
-
-async function portoneAccessToken(): Promise<string> {
-  const response = await fetch("https://api.portone.io/login/api-secret", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ apiSecret: PORTONE_API_SECRET }),
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok || typeof body?.accessToken !== "string") {
-    throw new Error(`PortOne 인증 실패 (${response.status})`);
-  }
-  return body.accessToken;
-}
-
-function adminHeaders() {
-  return {
-    "Content-Type": "application/json",
-    "apikey": SERVICE_ROLE_KEY,
-    "Authorization": `Bearer ${SERVICE_ROLE_KEY}`,
-  };
-}
-
-async function activateSubscription(paymentId: string): Promise<boolean> {
-  if (!SUPABASE_URL || !SERVICE_ROLE_KEY) return false;
-
-  const subRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/subscription_payments?portone_payment_id=eq.${encodeURIComponent(paymentId)}&select=id,user_id,plan_id,billing_period,amount,status`,
-    { headers: adminHeaders() },
-  );
-  if (!subRes.ok) {
-    console.error("webhook: failed to fetch subscription_payments", subRes.status, await subRes.text());
-    return false;
-  }
-  const subPayments = await subRes.json();
-  const subPayment = Array.isArray(subPayments) ? subPayments[0] : null;
-
-  if (!subPayment) {
-    console.warn("webhook: no subscription_payments row for paymentId", paymentId);
-    return false;
-  }
-
-  // Already activated by the client-side confirm function
-  if (subPayment.status === "paid") {
-    return true;
-  }
-
-  const planRes = await fetch(
-    `${SUPABASE_URL}/rest/v1/subscription_plans?id=eq.${encodeURIComponent(subPayment.plan_id)}&select=id,tier,is_active,monthly_price,annual_price`,
-    { headers: adminHeaders() },
-  );
-  if (!planRes.ok) {
-    console.error("webhook: failed to fetch plan", planRes.status);
-    return false;
-  }
-  const plans = await planRes.json();
-  const plan = Array.isArray(plans) ? plans[0] : null;
-  if (!plan || !plan.is_active) return false;
-
-  const period = subPayment.billing_period === "annual" ? "annual" : "monthly";
-  const expectedAmount = period === "annual" ? plan.annual_price : plan.monthly_price;
-  if (!expectedAmount || Number(subPayment.amount) !== Number(expectedAmount)) {
-    console.error("webhook: subscription amount mismatch", paymentId);
-    return false;
-  }
-
-  const startedAt = new Date().toISOString();
-  const expiresAt = new Date();
-  if (period === "annual") expiresAt.setFullYear(expiresAt.getFullYear() + 1);
-  else expiresAt.setMonth(expiresAt.getMonth() + 1);
-
-  const profileRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(subPayment.user_id)}`, {
-    method: "PATCH",
-    headers: adminHeaders(),
-    body: JSON.stringify({
-      subscription_plan_id: plan.id,
-      subscription_tier: plan.tier,
-      subscription_status: "active",
-      subscription_started_at: startedAt,
-      subscription_expires_at: expiresAt.toISOString(),
-      subscription_billing_period: period,
-    }),
-  });
-  if (!profileRes.ok) {
-    console.error("webhook: failed to update profile", profileRes.status, await profileRes.text());
-    return false;
-  }
-
-  const payRes = await fetch(`${SUPABASE_URL}/rest/v1/subscription_payments?id=eq.${encodeURIComponent(subPayment.id)}`, {
-    method: "PATCH",
-    headers: adminHeaders(),
-    body: JSON.stringify({
-      status: "paid",
-      confirmed_at: startedAt,
-    }),
-  });
-  if (!payRes.ok) {
-    console.error("webhook: failed to update payment status", payRes.status, await payRes.text());
-    return false;
-  }
-
-  return true;
-}
-
-Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") {
-    return new Response(null, { status: 200, headers: corsHeaders });
-  }
-
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response(null, { status: 405 });
+  const secret = Deno.env.get("PORTONE_WEBHOOK_SECRET");
+  if (!secret) return new Response("Webhook not configured", { status: 503 });
+  let webhook: any;
   try {
-    const webhook = (await req.json()) as {
-      type?: string;
-      data?: {
-        paymentId?: string;
-        id?: string;
-        status?: string;
-        paymentStatus?: string;
-        payment?: { id?: string; paymentId?: string; status?: string };
-      };
-      body?: {
-        paymentId?: string;
-        id?: string;
-        status?: string;
-        paymentStatus?: string;
-        payment?: { id?: string; paymentId?: string; status?: string };
-      };
-    };
-
-    const eventData = webhook.data ?? webhook.body;
-    const paymentId = eventData?.paymentId
-      ?? eventData?.payment?.paymentId
-      ?? eventData?.payment?.id
-      ?? eventData?.id;
-
-    if (!paymentId) {
-      return new Response(JSON.stringify({ received: true }), {
-        status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
-
-    // Determine payment status from multiple sources, most authoritative first.
-    let paymentStatus: string | null = null;
-    let portoneHttpStatus: number | null = null;
-    let portoneError: string | null = null;
-    let verifiedAmount: number | null = null;
-
-    // 1. Try PortOne API verification
-    if (PORTONE_API_SECRET) {
-      try {
-        const portoneAccessTokenValue = await portoneAccessToken();
-        const verifyRes = await fetch(`https://api.portone.io/payments/${encodeURIComponent(paymentId)}`, {
-          method: "GET",
-          headers: { Authorization: `Bearer ${portoneAccessTokenValue}` },
-        });
-        if (verifyRes.ok) {
-          const payment = await verifyRes.json();
-          paymentStatus = payment?.status ?? null;
-          const amount = Number(payment?.amount?.total);
-          verifiedAmount = Number.isFinite(amount) ? amount : null;
-        } else {
-          const errBody = await verifyRes.text().catch(() => "");
-          console.error("webhook: portone verify failed", verifyRes.status, errBody);
-          try {
-            portoneError = JSON.parse(errBody)?.message ?? errBody.slice(0, 200);
-          } catch {
-            portoneError = errBody.slice(0, 200);
-          }
-        }
-        portoneHttpStatus = verifyRes.status;
-      } catch {
-        // Network error — fall through to webhook payload
-      }
-    }
-
-    const isPaid = paymentStatus === "PAID";
-
-    if (isPaid && verifiedAmount !== null && SUPABASE_URL && SERVICE_ROLE_KEY) {
-      // Update only an order whose stored total matches the verified payment amount.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
-        try {
-          const orderRes = await fetch(`${SUPABASE_URL}/rest/v1/orders?portone_payment_id=eq.${encodeURIComponent(paymentId)}&status=eq.pending&total_amount=eq.${encodeURIComponent(String(verifiedAmount))}`, {
-            method: "PATCH",
-            headers: { ...adminHeaders(), "Prefer": "return=representation" },
-            body: JSON.stringify({ status: "paid" }),
-          });
-          if (orderRes.ok) {
-            const rows = await orderRes.json().catch(() => []);
-            if (Array.isArray(rows) && rows.length > 0) break;
-          } else {
-            console.error("webhook: order PATCH failed", orderRes.status, await orderRes.text());
-          }
-        } catch (e) {
-          console.error("webhook: order PATCH error", e.message);
-        }
-      }
-
-      await activateSubscription(paymentId);
-    }
-
-    return new Response(JSON.stringify({ received: true, paymentId, isPaid, paymentStatus, verifiedAmount, portoneHttpStatus, portoneError, secretConfigured: PORTONE_API_SECRET.length > 0 }), {
-      status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
-  } catch (e) {
-    console.error("webhook error", e);
-    return new Response(JSON.stringify({ error: e.message }), {
-      status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
-    });
+    webhook = await PortOne.Webhook.verify(secret, await req.text(), Object.fromEntries(req.headers));
+  } catch {
+    return new Response("Invalid signature", { status: 400 });
+  }
+  if (webhook.type !== "Transaction.Paid") return new Response("Ignored", { status: 200 });
+  const id = webhook.data?.paymentId;
+  if (!validId(id)) return new Response("Invalid payment id", { status: 400 });
+  try {
+    const row = await findPayment(id);
+    if (!row) return new Response("Unmatched payment", { status: 503 });
+    const result = await reconcile(id, row);
+    return new Response(result.ok ? "OK" : "Pending", { status: result.ok ? 200 : 503 });
+  } catch (error) {
+    console.error("webhook reconciliation failed", error instanceof Error ? error.message : "unknown");
+    return new Response("Retry required", { status: 503 });
   }
 });
